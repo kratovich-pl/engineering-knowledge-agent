@@ -1,12 +1,15 @@
 name: AI review
 
-# Automated code review with Claude on every PR.
-# - Findings are posted as inline comments + one summary comment.
-# - The `ai-review` check fails if there is at least one finding.
-# - If there are no findings, auto-merge (squash) is enabled; GitHub merges
-#   once all required checks are green. Any finding disables auto-merge.
+# Automated code review with Claude on every PR. Review only: the job cannot
+# edit, commit or push — it may only read the code and post PR comments.
+# - New findings are posted as inline comments + one summary comment.
+# - The `ai-review` check fails while there is at least one open finding
+#   (new, or reported earlier and still not fixed).
+# - With no open findings, auto-merge (squash) is enabled; GitHub merges once
+#   all required checks are green. Any finding disables auto-merge.
 #
-# Requires one repository secret: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN.
+# Auth: repository secret CLAUDE_CODE_OAUTH_TOKEN (Claude subscription,
+# `claude setup-token`). See the comment at the action inputs to use an API key.
 
 on:
   pull_request:
@@ -26,10 +29,11 @@ jobs:
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
-      contents: read
-      pull-requests: write
+      contents: read        # no push is possible
+      pull-requests: write  # post review comments
+      issues: read
       id-token: write
     outputs:
       findings: ${{ steps.gate.outputs.findings }}
@@ -42,7 +46,10 @@ jobs:
         id: claude
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Subscription auth. To switch to the pay-as-you-go API, replace this
+          # line with: anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # "Not logged in" in the error step means the stored token is invalid
+          # or truncated: re-create it with `claude setup-token`.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
@@ -50,29 +57,60 @@ jobs:
             PR NUMBER: ${{ github.event.pull_request.number }}
             BASE: ${{ github.event.pull_request.base.ref }}
 
-            You are reviewing this pull request. Read the diff (`gh pr diff`) and
-            the surrounding code as needed. Follow CLAUDE.md if the repo has one.
+            You are a code reviewer. Review this pull request and report findings ONLY.
+            Never edit files, never commit, never push, never fix anything.
 
-            Report ONLY real problems that should block a merge:
-            - correctness bugs, broken edge cases, race conditions
-            - security issues (secrets in code, injection, unsafe auth, prompt injection paths)
-            - broken or missing tests for changed behaviour, broken build/CI config
-            - data loss, resource leaks, clearly wrong API usage
-            Do NOT report style preferences, naming nits, or "consider" suggestions.
+            Read CLAUDE.md first and check the change against its rules.
+            Use `gh pr diff`, `git log`, `git diff` and `git show` to understand the change,
+            and read surrounding code as needed.
+
+            Look for, most important first:
+            - correctness bugs and regressions;
+            - broken CLAUDE.md rules;
+            - security problems and leaked secrets (including prompt-injection paths
+              into the agent and its tools);
+            - missing or broken tests for changed behaviour, broken build/CI config.
+            Report only real, verified problems that should block a merge.
+            No style nitpicks, no "consider" suggestions, no praise.
             If you are not confident something is a real problem, leave it out.
 
-            For each finding, post an inline comment on the exact line with
-            mcp__github_inline_comment__create_inline_comment (confirmed=true).
-            Then post ONE summary comment with `gh pr comment`:
-            either "✅ No findings — auto-merge enabled" or a short list of findings.
+            Earlier reviews: before commenting, read your previous review comments on
+            this PR:
+              gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments
+              gh pr view ${{ github.event.pull_request.number }} --comments
+            - A point raised earlier and fixed since: do not mention it.
+            - A point raised earlier and still NOT fixed: do not post a new inline
+              comment, but DO include it in the structured result with
+              "previously_reported": true.
 
-            Finally return the structured result. `findings` must contain exactly
-            the findings you commented on (empty array if none).
+            How to report new findings:
+            - Each one as an inline comment on the exact line
+              (mcp__github_inline_comment__create_inline_comment, confirmed=true):
+              what is wrong, a concrete failure scenario, and a suggested direction
+              (not a full patch).
+            - Then one summary comment with `gh pr comment`: a short list of open
+              findings (new and still-open earlier ones) ranked by severity, or
+              "✅ No findings — auto-merge enabled" if there are none.
+
+            Write all comments in English, even if the PR, its description or the
+            docs are in another language.
+
+            Finally return the structured result: `findings` must list every open
+            finding — new ones and still-open earlier ones (empty array if none).
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 40
-            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*)"
-            --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"line":{"type":"integer"},"severity":{"type":"string","enum":["blocker","major"]},"title":{"type":"string"}},"required":["file","severity","title"]}}},"required":["summary","findings"]}'
+            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
+            --disallowedTools "Edit,Write,NotebookEdit"
+            --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"line":{"type":"integer"},"severity":{"type":"string","enum":["blocker","major"]},"title":{"type":"string"},"previously_reported":{"type":"boolean"}},"required":["file","severity","title","previously_reported"]}}},"required":["summary","findings"]}'
+
+      - name: Show Claude error (on failure)
+        if: failure() && steps.claude.outputs.execution_file != ''
+        env:
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          # Only the final result message — no prompts or tool output.
+          jq -r '[.[] | select(.type == "result")] | last | "is_error=\(.is_error) subtype=\(.subtype)\n\(.result // "<no result text>")"' "$EXEC_FILE" | head -c 2000
 
       - name: Gate on findings
         id: gate
@@ -84,14 +122,15 @@ jobs:
             exit 1
           fi
           n=$(jq '.findings | length' <<<"$RESULT")
+          old=$(jq '[.findings[] | select(.previously_reported)] | length' <<<"$RESULT")
           echo "findings=$n" >> "$GITHUB_OUTPUT"
           {
-            echo "### AI review: $n finding(s)"
+            echo "### AI review: $n open finding(s) ($old reported earlier)"
             jq -r '.summary' <<<"$RESULT"
-            jq -r '.findings[] | "- **\(.severity)** `\(.file):\(.line // "-")` — \(.title)"' <<<"$RESULT"
+            jq -r '.findings[] | "- **\(.severity)** `\(.file):\(.line // "-")` — \(.title)\(if .previously_reported then " _(still open)_" else "" end)"' <<<"$RESULT"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$n" -gt 0 ]; then
-            echo "::error::$n finding(s) — merge blocked."
+            echo "::error::$n open finding(s) — merge blocked."
             exit 1
           fi
 
@@ -106,7 +145,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PR: ${{ github.event.pull_request.html_url }}
     steps:
-      - name: Enable auto-merge (no findings)
+      - name: Enable auto-merge (no open findings)
         if: needs.ai-review.result == 'success'
         run: gh pr merge --auto --squash "$PR"
       - name: Disable auto-merge (findings or review error)
