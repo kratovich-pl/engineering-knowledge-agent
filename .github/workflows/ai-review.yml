@@ -142,9 +142,17 @@ jobs:
       contents: write
       pull-requests: write
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # AUTOMERGE_TOKEN: fine-grained PAT (this repo only; Contents + Pull requests: write).
+      # Auto-merge enabled with it merges as the token owner, so "Closes #N" closes
+      # issues and workflows on main are triggered. Merges done with GITHUB_TOKEN
+      # do neither — it is only a fallback.
+      GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN || secrets.GITHUB_TOKEN }}
+      HAS_PAT: ${{ secrets.AUTOMERGE_TOKEN != '' }}
       PR: ${{ github.event.pull_request.html_url }}
     steps:
+      - name: Warn if falling back to GITHUB_TOKEN
+        if: env.HAS_PAT != 'true'
+        run: echo "::warning::AUTOMERGE_TOKEN is not set — merge will not close linked issues or trigger workflows on main."
       - name: Enable auto-merge (no open findings)
         if: needs.ai-review.result == 'success'
         run: gh pr merge --auto --squash "$PR"

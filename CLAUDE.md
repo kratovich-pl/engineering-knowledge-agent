@@ -48,4 +48,4 @@ dotnet test
 - `main` is protected: every change goes through a PR; squash merge only.
 - One issue per branch: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<slug>`.
 - PR description starts with `Closes #<issue>` when it completes an issue, and explains notable decisions.
-- A PR merges automatically once the `ai-review` check finds no open findings; resolve review threads after fixing them.
+- A PR merges automatically once the `ai-review` check finds no open findings; resolve review threads after fixing them. Auto-merge runs with the `AUTOMERGE_TOKEN` secret (fine-grained PAT, renew before it expires).
