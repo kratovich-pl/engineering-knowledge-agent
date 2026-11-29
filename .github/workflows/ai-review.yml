@@ -101,6 +101,14 @@ jobs:
             --disallowedTools "Edit,Write,NotebookEdit"
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"line":{"type":"integer"},"severity":{"type":"string","enum":["blocker","major"]},"title":{"type":"string"},"previously_reported":{"type":"boolean"}},"required":["file","severity","title","previously_reported"]}}},"required":["summary","findings"]}'
 
+      - name: Show Claude error (on failure)
+        if: failure() && steps.claude.outputs.execution_file != ''
+        env:
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          # Only the final result message — no prompts or tool output.
+          jq -r '[.[] | select(.type == "result")] | last | "is_error=\(.is_error) subtype=\(.subtype)\n\(.result // "<no result text>")"' "$EXEC_FILE" | head -c 2000
+
       - name: Gate on findings
         id: gate
         env:
