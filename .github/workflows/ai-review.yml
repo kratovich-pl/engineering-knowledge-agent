@@ -9,7 +9,7 @@ name: AI review
 #   all required checks are green. Any finding disables auto-merge.
 #
 # Auth: repository secret CLAUDE_CODE_OAUTH_TOKEN (Claude subscription,
-# `claude setup-token`) or ANTHROPIC_API_KEY (pay-as-you-go API).
+# `claude setup-token`). See the comment at the action inputs to use an API key.
 
 on:
   pull_request:
@@ -46,7 +46,9 @@ jobs:
         id: claude
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Pass exactly one auth input: an empty anthropic_api_key next to the
+          # OAuth token breaks login ("Not logged in"). To switch to the API,
+          # replace this line with: anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
