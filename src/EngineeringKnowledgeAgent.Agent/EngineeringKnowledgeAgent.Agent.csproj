@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\EngineeringKnowledgeAgent.Rag\EngineeringKnowledgeAgent.Rag.csproj" />
+  </ItemGroup>
+
+</Project>

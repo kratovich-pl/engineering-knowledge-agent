@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EngineeringKnowledgeAgent.Agent/EngineeringKnowledgeAgent.Agent.csproj" />
+    <Project Path="src/EngineeringKnowledgeAgent.Evals/EngineeringKnowledgeAgent.Evals.csproj" />
+    <Project Path="src/EngineeringKnowledgeAgent.PlmApi/EngineeringKnowledgeAgent.PlmApi.csproj" />
+    <Project Path="src/EngineeringKnowledgeAgent.Rag/EngineeringKnowledgeAgent.Rag.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EngineeringKnowledgeAgent.PlmApi.Tests/EngineeringKnowledgeAgent.PlmApi.Tests.csproj" />
+  </Folder>
+</Solution>

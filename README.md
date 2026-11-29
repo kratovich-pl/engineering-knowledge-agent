@@ -30,7 +30,27 @@ _TBD — chunking strategy, agent vs. fixed pipeline, guardrails, cost per reque
 
 ## Getting started
 
-_TBD._
+**Prerequisites:** .NET 10 SDK, Docker Desktop.
+
+```bash
+cp .env.example .env          # set MSSQL_SA_PASSWORD
+docker compose up -d --wait   # SQL Server 2025
+dotnet build
+dotnet test
+dotnet run --project src/EngineeringKnowledgeAgent.PlmApi   # http://localhost:5232/health
+```
+
+## Repository layout
+
+```
+src/
+  EngineeringKnowledgeAgent.PlmApi   ASP.NET Core mock PLM API (OData, SQL Server)
+  EngineeringKnowledgeAgent.Rag      ingestion, chunking, embeddings, retrieval
+  EngineeringKnowledgeAgent.Agent    Microsoft Agent Framework agent and tools
+  EngineeringKnowledgeAgent.Evals    eval runner (CI quality gate)
+tests/
+  EngineeringKnowledgeAgent.*.Tests  xUnit v3 on Microsoft Testing Platform
+```
 
 ## Data
 
