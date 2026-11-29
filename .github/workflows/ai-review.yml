@@ -46,9 +46,10 @@ jobs:
         id: claude
         uses: anthropics/claude-code-action@v1
         with:
-          # Pass exactly one auth input: an empty anthropic_api_key next to the
-          # OAuth token breaks login ("Not logged in"). To switch to the API,
-          # replace this line with: anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Subscription auth. To switch to the pay-as-you-go API, replace this
+          # line with: anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # "Not logged in" in the error step means the stored token is invalid
+          # or truncated: re-create it with `claude setup-token`.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
