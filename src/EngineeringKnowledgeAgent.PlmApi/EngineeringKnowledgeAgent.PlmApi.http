@@ -1,0 +1,7 @@
+@PlmApi_HostAddress = http://localhost:5232
+
+GET {{PlmApi_HostAddress}}/health
+
+###
+
+GET {{PlmApi_HostAddress}}/openapi/v1.json
