@@ -3,7 +3,7 @@
 An AI assistant for manufacturing engineers, built on **.NET 10** and **Microsoft Agent Framework**.
 It answers questions over technical documentation (RAG with source citations) and works with product data — parts, BOMs, where-used and change requests — through a PLM-style OData API.
 
-> 🚧 Work in progress. See the [project board](../../projects) for the current status.
+> 🚧 Work in progress. See the [project board](https://github.com/users/kratovich-pl/projects/2) for the current status.
 
 ## Features (planned)
 
