@@ -45,5 +45,9 @@ dotnet_naming_style.underscore_camel.required_prefix = _
 dotnet_diagnostic.CA1515.severity = none   # "make public types internal" — noisy for app projects
 dotnet_diagnostic.CA1707.severity = none   # underscores in test method names are fine
 
+[**/Data/Migrations/*.cs]
+# EF Core migrations are tool-generated and regenerated, not hand-edited: analyze them as generated code.
+generated_code = true
+
 [tests/**.cs]
 dotnet_diagnostic.CA2007.severity = none   # ConfigureAwait not needed in tests
