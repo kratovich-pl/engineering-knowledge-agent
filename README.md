@@ -41,7 +41,7 @@ dotnet test                   # schema tests start their own SQL Server containe
 
 # Connection string for the PLM API (kept in user secrets, not in the repo)
 dotnet user-secrets set ConnectionStrings:Plm "Server=localhost,1433;Database=Plm;User Id=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=True" --project src/EngineeringKnowledgeAgent.PlmApi
-dotnet ef database update --project src/EngineeringKnowledgeAgent.PlmApi
+dotnet ef database update --project src/EngineeringKnowledgeAgent.PlmApi   # also seeds an empty database
 
 dotnet run --project src/EngineeringKnowledgeAgent.PlmApi   # http://localhost:5232/health
 ```
@@ -56,6 +56,18 @@ dotnet run --project src/EngineeringKnowledgeAgent.PlmApi   # http://localhost:5
 | `ChangeRequest` | `Number` (unique) | Status, priority, requester; affected parts are many-to-many |
 
 Enums are stored as strings. Migrations live in `src/EngineeringKnowledgeAgent.PlmApi/Data/Migrations`.
+
+### Synthetic product data
+
+`Data/Seed/PlmSeedData.cs` builds a deterministic catalog (no randomness, no clock — every run yields identical data), seeded into an empty database after migrations via EF Core `UseSeeding`:
+
+- **Products:** booster pump skid BPS-2x4 (5 BOM levels: skid → pump unit → pump → rotating assembly → impeller), belt conveyor BC-500 with its control box, and a pump spare-parts kit
+- **Shared components** for where-used: fasteners, bearings, levelling feet, operator-panel devices, mechanical seal used across products
+- **Standard-parts library:** ISO 4017 / 4762 screws, ISO 4032 nuts, ISO 7089 washers
+- **Revision history:** obsolete revisions behind released ones, and in-work next revisions linked to open change requests
+- **12 change requests** across all statuses, each with a short engineering rationale
+
+About 200 parts, 150 BOM lines. Part numbers: `ASM-1xxxx` assemblies, `MFG-2xxxx` manufactured, `PUR-3xxxx` purchased.
 
 ## Repository layout
 
