@@ -1,11 +1,22 @@
 using EngineeringKnowledgeAgent.PlmApi.Data;
 using EngineeringKnowledgeAgent.PlmApi.Data.Seed;
+using EngineeringKnowledgeAgent.PlmApi.OData;
+using Microsoft.AspNetCore.OData;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OData.UriParser;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
+builder.Services.AddSingleton(TimeProvider.System);
+
+var edmModel = PlmEdmModel.Build();
+builder.Services.AddControllers().AddOData(options => options
+    .Select().Filter().Expand().OrderBy().Count().SetMaxTop(PlmEdmModel.MaxPageSize)
+    .AddRouteComponents(PlmEdmModel.RoutePrefix, edmModel, services =>
+        // Friendlier URLs for people and LLM tools: State eq 'Released' instead of
+        // State eq Plm.LifecycleState'Released', case-insensitive names, WhereUsed() without namespace.
+        services.AddSingleton<ODataUriResolver>(new StringAsEnumResolver { EnableCaseInsensitive = true })));
 
 // Connection string "Plm" comes from user secrets / environment (ConnectionStrings__Plm),
 // never from committed config — it contains the SQL Server password.
@@ -19,9 +30,10 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapODataOpenApi(edmModel); // OData also serves its own $metadata at /odata/$metadata
 }
 
 app.MapHealthChecks("/health");
+app.MapControllers();
 
 await app.RunAsync();

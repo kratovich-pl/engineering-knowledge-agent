@@ -69,6 +69,29 @@ Enums are stored as strings. Migrations live in `src/EngineeringKnowledgeAgent.P
 
 About 200 parts, 150 BOM lines. Part numbers: `ASM-1xxxx` assemblies, `MFG-2xxxx` manufactured, `PUR-3xxxx` purchased.
 
+## PLM API (OData)
+
+OData v4 under `/odata` ([`$metadata`](http://localhost:5232/odata/$metadata)); in Development an OpenAPI 3.1 document generated from the same model is served at `/openapi/v1.json`.
+
+| Endpoint | |
+|---|---|
+| `GET /odata/Parts`, `/BomLines`, `/ChangeRequests`, `/Documents` (and `({id})`) | `$filter`, `$select`, `$expand`, `$orderby`, `$count`, `$top`/`$skip` |
+| `GET /odata/Parts({id})/WhereUsed()` | Multi-level where-used: every BOM line above the part, with `Level` (1 = direct parent) |
+| `POST /odata/ChangeRequests` | Creates a change request in status `New`; the server assigns `Number` and dates |
+
+```http
+GET /odata/Parts?$filter=State eq 'Released' and contains(Name,'bearing')&$select=Id,Number,Revision,Name
+GET /odata/Parts(42)?$expand=BomLines($orderby=FindNumber;$expand=Child($select=Number,Name))
+GET /odata/Parts(42)/WhereUsed()?$filter=Level eq 1
+POST /odata/ChangeRequests
+{ "Title": "Replace bearing supplier", "Priority": "High", "RequestedBy": "engineer@example.com",
+  "AffectedParts@odata.bind": ["Parts(42)"] }
+```
+
+- **Built for an LLM caller:** enum values are plain strings (`State eq 'released'`, case-insensitive) and functions need no namespace prefix. Responses are paged at 100 entities and `$top` above 100 is rejected, so a tool call cannot pull the whole catalog into the context window.
+- **Read-only master data:** parts, BOM lines and documents cannot be written through the API; change requests can only be created. The OData Capabilities annotations in `$metadata` (and so the OpenAPI document) say exactly that.
+- **No approval in the API:** like a real PLM, the API trusts its caller. Human-in-the-loop approval for `create_change_request` lives in the agent.
+
 ## Repository layout
 
 ```

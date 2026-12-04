@@ -5,3 +5,36 @@ GET {{PlmApi_HostAddress}}/health
 ###
 
 GET {{PlmApi_HostAddress}}/openapi/v1.json
+
+###
+
+GET {{PlmApi_HostAddress}}/odata/$metadata
+
+###
+
+GET {{PlmApi_HostAddress}}/odata/Parts?$filter=State eq 'Released' and Type eq 'Assembly'&$select=Id,Number,Revision,Name&$count=true
+
+###
+
+GET {{PlmApi_HostAddress}}/odata/Parts(1)?$expand=BomLines($orderby=FindNumber;$expand=Child($select=Number,Revision,Name))
+
+###
+
+GET {{PlmApi_HostAddress}}/odata/Parts(1)/WhereUsed()
+
+###
+
+GET {{PlmApi_HostAddress}}/odata/ChangeRequests?$filter=Status eq 'New'&$expand=AffectedParts($select=Number,Revision,Name)
+
+###
+
+POST {{PlmApi_HostAddress}}/odata/ChangeRequests
+Content-Type: application/json
+
+{
+  "Title": "Replace bearing supplier",
+  "Description": "Current supplier discontinues the part.",
+  "Priority": "High",
+  "RequestedBy": "engineer@example.com",
+  "AffectedParts@odata.bind": ["Parts(1)"]
+}
