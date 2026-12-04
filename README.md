@@ -102,11 +102,21 @@ src/
   EngineeringKnowledgeAgent.Evals    eval runner (CI quality gate)
 tests/
   EngineeringKnowledgeAgent.*.Tests  xUnit v3 on Microsoft Testing Platform
+corpus/
+  public/                            public-domain DOE handbooks (PDF)
+  synthetic/                         synthetic product documents (Markdown, linked to part numbers)
+docs/
+  data-sources.md                    origin and licence of every document
 ```
 
 ## Data
 
-Only public or synthetic documents and data are used in this repository.
+Only public or synthetic documents and data are used in this repository; [docs/data-sources.md](docs/data-sources.md) lists the origin and licence of each one.
+
+The RAG corpus has two parts that complement each other:
+
+- **5 US DOE Fundamentals Handbooks** (public domain, about 660 pages): how pumps, valves, motors, circuit breakers and instruments work in general.
+- **13 synthetic product documents** for the catalog: manuals, datasheets, procedures, specifications, a FAT report and a failure analysis. Their front matter lists the part numbers they apply to, so the agent can join documents with PLM data (for example from a change request to the procedures for its affected parts).
 
 ## License
 
