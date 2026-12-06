@@ -26,7 +26,11 @@ _TBD._
 
 ## Design decisions & trade-offs
 
-_TBD — chunking strategy, agent vs. fixed pipeline, guardrails, cost per request, when fine-tuning would be justified._
+Decisions are recorded as [architecture decision records](docs/adr/):
+
+- [ADR 0001 — Vector store and embedding model](docs/adr/0001-vector-store-and-embedding-model.md): SQL Server 2025 `VECTOR` with exact search instead of a separate vector database; a local embedding model through Ollama so the project runs without any API key; estimated cost per question.
+
+_TBD — chunking strategy, agent vs. fixed pipeline, guardrails, when fine-tuning would be justified._
 
 ## Getting started
 
