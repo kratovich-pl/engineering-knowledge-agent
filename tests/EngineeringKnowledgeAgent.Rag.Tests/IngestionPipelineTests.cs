@@ -2,38 +2,27 @@ using EngineeringKnowledgeAgent.Rag.Chunking;
 using EngineeringKnowledgeAgent.Rag.Embeddings;
 using EngineeringKnowledgeAgent.Rag.Ingestion;
 using EngineeringKnowledgeAgent.Rag.Storage;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Testcontainers.MsSql;
 
 namespace EngineeringKnowledgeAgent.Rag.Tests;
 
 /// <summary>The pipeline against a real SQL Server; only the embedding model is faked.</summary>
-public sealed class IngestionPipelineTests : IAsyncLifetime
+public sealed class IngestionPipelineTests(SqlServerFixture sqlServer) : IAsyncLifetime
 {
-    private readonly MsSqlContainer _container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest").Build();
     private readonly string _folder = Directory.CreateTempSubdirectory("rag-tests-").FullName;
     private readonly FakeEmbeddingGenerator _generator = new(RagDbContext.VectorDimensions);
     private DbContextOptions<RagDbContext> _options = null!;
 
-    public async ValueTask InitializeAsync()
-    {
-        await _container.StartAsync();
-        var builder = new DbContextOptionsBuilder<RagDbContext>();
-        RagDbContext.Configure(
-            builder, new SqlConnectionStringBuilder(_container.GetConnectionString()) { InitialCatalog = "rag_tests" }.ConnectionString);
-        _options = builder.Options;
-        await using var db = new RagDbContext(_options);
-        await db.Database.MigrateAsync(TestContext.Current.CancellationToken);
-    }
+    public async ValueTask InitializeAsync() =>
+        _options = await sqlServer.CreateDatabaseAsync(TestContext.Current.CancellationToken);
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _generator.Dispose();
         Directory.Delete(_folder, recursive: true);
-        await _container.DisposeAsync();
+        return ValueTask.CompletedTask;
     }
 
     [Fact]
