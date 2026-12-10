@@ -4,7 +4,7 @@ Every document and dataset in this repository is listed here with its origin and
 
 ## Document corpus (`corpus/`)
 
-18 documents: 5 public-domain handbooks (PDF, about 660 pages) and 13 synthetic documents (Markdown, about 10 000 words).
+18 documents: 5 public-domain handbooks (PDF, about 690 pages) and 13 synthetic documents (Markdown, about 10 000 words).
 
 ### Public documents (`corpus/public/`)
 
@@ -12,11 +12,11 @@ US Department of Energy Fundamentals Handbooks. They are works of the US federal
 
 | File | Document | Topics relevant to the catalog | Pages | Source | SHA-256 |
 |---|---|---|---|---|---|
-| `doe-hdbk-1018-1-93-mechanical-science-vol1.pdf` | DOE-HDBK-1018/1-93, Mechanical Science, Vol. 1 of 2 (1993) | Centrifugal pumps, NPSH, cavitation, pump curves, heat exchangers | 115 | [energy.gov](https://www.energy.gov/documents/doe-hdbk-1018-93vol1) | `c1e37601164acf95cbaecad93b1db9841ad8d7670bf30a4fdd6ff0a87c6a0070` |
-| `doe-hdbk-1018-2-93-mechanical-science-vol2.pdf` | DOE-HDBK-1018/2-93, Mechanical Science, Vol. 2 of 2 (1993) | Valves (butterfly, check), filters and strainers, air compressors, hydraulics | 124 | [energy.gov](https://www.energy.gov/documents/doe-hdbk-1018-93vol2) | `f569f8de24e0c9b23fa8f5c965c3d0740daa5e41db0f029ad8e3893d3fd9e2fd` |
-| `doe-hdbk-1013-1-92-instrumentation-control-vol1.pdf` | DOE-HDBK-1013/1-92, Instrumentation and Control, Vol. 1 of 2 (1992) | Temperature, pressure, level and flow detectors | 123 | [energy.gov](https://www.energy.gov/documents/doe-hdbk-1013-92-vol1) | `da491ea2d042a857b146e5ae0531b81a7833d9cae1080ca24630a50d5f6fcd32` |
-| `doe-hdbk-1013-2-92-instrumentation-control-vol2.pdf` | DOE-HDBK-1013/2-92, Instrumentation and Control, Vol. 2 of 2 (1992) | Position indication, process control, controllers, valve actuators | 164 | [energy.gov](https://www.energy.gov/documents/doe-hdbk-1013-92-vol2) | `def9cbd98d40f56dd78c508ae4564ce2afabfe6c1ab8d74c458353009f3083a6` |
-| `doe-hdbk-1011-4-92-electrical-science-vol4.pdf` | DOE-HDBK-1011/4-92, Electrical Science, Vol. 4 of 4 (1992) | AC induction motors, transformers, test instruments, circuit breakers, motor controllers | 133 | [energy.gov](https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1011-92_VOL4.pdf) | `061802bb0f89583a5efbce7514fb3b49afe915caffd5f4a5a5c74bbefa2093dd` |
+| `doe-hdbk-1018-1-93-mechanical-science-vol1.pdf` | DOE-HDBK-1018/1-93, Mechanical Science, Vol. 1 of 2 (1993) | Centrifugal pumps, NPSH, cavitation, pump curves, heat exchangers | 122 | [energy.gov](https://www.energy.gov/documents/doe-hdbk-1018-93vol1) | `c1e37601164acf95cbaecad93b1db9841ad8d7670bf30a4fdd6ff0a87c6a0070` |
+| `doe-hdbk-1018-2-93-mechanical-science-vol2.pdf` | DOE-HDBK-1018/2-93, Mechanical Science, Vol. 2 of 2 (1993) | Valves (butterfly, check), filters and strainers, air compressors, hydraulics | 130 | [energy.gov](https://www.energy.gov/documents/doe-hdbk-1018-93vol2) | `f569f8de24e0c9b23fa8f5c965c3d0740daa5e41db0f029ad8e3893d3fd9e2fd` |
+| `doe-hdbk-1013-1-92-instrumentation-control-vol1.pdf` | DOE-HDBK-1013/1-92, Instrumentation and Control, Vol. 1 of 2 (1992) | Temperature, pressure, level and flow detectors | 132 | [energy.gov](https://www.energy.gov/documents/doe-hdbk-1013-92-vol1) | `da491ea2d042a857b146e5ae0531b81a7833d9cae1080ca24630a50d5f6fcd32` |
+| `doe-hdbk-1013-2-92-instrumentation-control-vol2.pdf` | DOE-HDBK-1013/2-92, Instrumentation and Control, Vol. 2 of 2 (1992) | Position indication, process control, controllers, valve actuators | 168 | [energy.gov](https://www.energy.gov/documents/doe-hdbk-1013-92-vol2) | `def9cbd98d40f56dd78c508ae4564ce2afabfe6c1ab8d74c458353009f3083a6` |
+| `doe-hdbk-1011-4-92-electrical-science-vol4.pdf` | DOE-HDBK-1011/4-92, Electrical Science, Vol. 4 of 4 (1992) | AC induction motors, transformers, test instruments, circuit breakers, motor controllers | 142 | [energy.gov](https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1011-92_VOL4.pdf) | `061802bb0f89583a5efbce7514fb3b49afe915caffd5f4a5a5c74bbefa2093dd` |
 
 The PDFs are committed rather than downloaded at build time: the evals in CI must not depend on external links, and energy.gov has already moved some of these files once. The hashes let anyone check a file against the official copy.
 

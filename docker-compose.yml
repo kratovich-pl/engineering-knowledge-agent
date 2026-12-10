@@ -19,5 +19,31 @@ services:
       retries: 10
       start_period: 30s
 
+  # Local embedding model (ADR 0001). No API key needed.
+  ollama:
+    image: ollama/ollama:0.40.21
+    container_name: eka-ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-off step: `docker compose run --rm ollama-pull` downloads the model into the volume.
+  ollama-pull:
+    image: ollama/ollama:0.40.21
+    profiles: [init]
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["ollama", "pull", "${Rag__Embeddings__Model:-qwen3-embedding:0.6b}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+
 volumes:
   sqlserver-data:
+  ollama-models:

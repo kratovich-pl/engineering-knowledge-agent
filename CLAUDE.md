@@ -10,6 +10,7 @@ Engineering Knowledge Agent: an AI assistant for manufacturing engineers — RAG
 
 - `src/EngineeringKnowledgeAgent.PlmApi` — ASP.NET Core mock PLM API (OData, SQL Server)
 - `src/EngineeringKnowledgeAgent.Rag` — ingestion, chunking, embeddings, retrieval
+- `src/EngineeringKnowledgeAgent.Ingestion` — CLI that ingests a folder of documents
 - `src/EngineeringKnowledgeAgent.Agent` — agent and tools
 - `src/EngineeringKnowledgeAgent.Evals` — eval runner
 - `tests/*.Tests` — xUnit v3 on Microsoft Testing Platform

@@ -77,7 +77,7 @@ Default to **`qwen3-embedding:0.6b` through Ollama**, 1024 dimensions, behind `I
 
 - **Quality ceiling:** a 0.6B local model is not as good as `voyage-4`. Because everything goes through `IEmbeddingGenerator`, switching is a configuration change plus re-ingestion, and the eval shows whether the gain is worth it.
 - **Changing the model means re-ingesting.** Vectors from different models cannot be mixed, and the column dimension is fixed. Each chunk row stores the embedding model name and the ingestion uses the content hash (#7), so a model change re-embeds every chunk and nothing else.
-- **CI time:** the first CI run pulls the model (about 0.6 GB); later runs restore it from the cache. Embedding about 600 chunks on a CI runner CPU is expected to take minutes; #7 will measure it.
+- **CI time:** the first CI run pulls the model (about 0.6 GB); later runs restore it from the cache. Measured in #7: ingesting the whole corpus (18 documents, 622 chunks) takes about half a minute on a developer machine with a native Ollama. The time on a CI runner CPU is not measured yet and is expected to be minutes (#16).
 - **Asymmetric prompts:** Qwen3 embeds queries with an instruction prefix and documents without one. The embedding service has to apply that consistently, or retrieval quality drops silently. #7 adds a unit test for it.
 
 ## Cost per request
@@ -98,7 +98,7 @@ The chat model is chosen in #9. Claude is the working assumption, accessed throu
 
 ## Consequences
 
-- #7 (ingestion) creates the `rag` schema with an EF Core migration, the `Chunks` table with `VECTOR(1024)`, the content hash and the embedding model name, and uses `IEmbeddingGenerator` through OllamaSharp.
+- #7 (ingestion) creates the `rag` schema with an EF Core migration, the `Chunks` table with `VECTOR(1024)` and the embedding model name, a content hash per document, and uses `IEmbeddingGenerator` through OllamaSharp.
 - `docker-compose.yml` gets an `ollama` service. The model is pulled by a one-off init step, not baked into an image.
 - `.env.example` documents the `Rag:Embeddings:*` settings. No key is needed for the default setup.
 - #8 (search) uses `EF.Functions.VectorDistance` with metadata filters; hybrid keyword search is optional and only added if the retrieval eval shows misses on exact identifiers (part numbers like `PUR-30088` are a likely case).
