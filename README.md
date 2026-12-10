@@ -36,9 +36,12 @@ _TBD — chunking strategy, agent vs. fixed pipeline, guardrails, when fine-tuni
 
 **Prerequisites:** .NET 10 SDK, Docker Desktop.
 
+If Ollama already runs natively on port 11434, either start only the database (`docker compose up -d --wait sqlserver`) and run `ollama pull qwen3-embedding:0.6b`, or set another `OLLAMA_PORT` in `.env` and point `Rag__Embeddings__Endpoint` at it.
+
 ```bash
 cp .env.example .env          # set MSSQL_SA_PASSWORD
-docker compose up -d --wait   # SQL Server 2025
+docker compose up -d --wait   # SQL Server 2025 and Ollama
+docker compose run --rm ollama-pull   # once: downloads the embedding model (about 0.6 GB)
 dotnet tool restore           # dotnet-ef
 dotnet build
 dotnet test                   # schema tests start their own SQL Server container (Testcontainers)
@@ -48,7 +51,20 @@ dotnet user-secrets set ConnectionStrings:Plm "Server=localhost,1433;Database=Pl
 dotnet ef database update --project src/EngineeringKnowledgeAgent.PlmApi   # also seeds an empty database
 
 dotnet run --project src/EngineeringKnowledgeAgent.PlmApi   # http://localhost:5232/health
+
+# Ingest the document corpus (parse, chunk, embed, store in the `rag` schema of the same database)
+dotnet user-secrets set ConnectionStrings:Rag "<same connection string as above>" --project src/EngineeringKnowledgeAgent.Ingestion
+dotnet run --project src/EngineeringKnowledgeAgent.Ingestion -- corpus
 ```
+
+## Ingestion
+
+`load → parse → chunk → embed → store`, as a CLI over one folder (`[folder] [--prune]`).
+
+- **Parsing:** Markdown keeps the heading path of every paragraph and reads the YAML front matter (document number, revision, part numbers). PDF text is extracted page by page; the running header of the handbooks becomes the section, page footers, blank pages and tables of contents are dropped.
+- **Chunking:** a chunk never crosses a top-level section; whole paragraphs are packed up to `Rag:Chunking:MaxTokens` (500, estimated as 4 characters per token) with `OverlapTokens` (80) of overlap. Oversized tables repeat their header row.
+- **Idempotent:** a file is processed again only if its content, the chunking settings or the embedding model changed. `--prune` removes documents whose file is gone.
+- **Citations:** each chunk stores its section and, for PDFs, the page range (page of the file, not the printed page number).
 
 ## PLM data model
 
@@ -102,6 +118,7 @@ POST /odata/ChangeRequests
 src/
   EngineeringKnowledgeAgent.PlmApi   ASP.NET Core mock PLM API (OData, SQL Server)
   EngineeringKnowledgeAgent.Rag      ingestion, chunking, embeddings, retrieval
+  EngineeringKnowledgeAgent.Ingestion  CLI that ingests a folder of documents
   EngineeringKnowledgeAgent.Agent    Microsoft Agent Framework agent and tools
   EngineeringKnowledgeAgent.Evals    eval runner (CI quality gate)
 tests/
@@ -119,7 +136,7 @@ Only public or synthetic documents and data are used in this repository; [docs/d
 
 The RAG corpus has two parts that complement each other:
 
-- **5 US DOE Fundamentals Handbooks** (public domain, about 660 pages): how pumps, valves, motors, circuit breakers and instruments work in general.
+- **5 US DOE Fundamentals Handbooks** (public domain, about 690 pages): how pumps, valves, motors, circuit breakers and instruments work in general.
 - **13 synthetic product documents** for the catalog: manuals, datasheets, procedures, specifications, a FAT report and a failure analysis. Their front matter lists the part numbers they apply to, so the agent can join documents with PLM data (for example from a change request to the procedures for its affected parts).
 
 ## License
