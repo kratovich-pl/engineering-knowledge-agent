@@ -1,3 +1,5 @@
+using EngineeringKnowledgeAgent.Rag.Search;
+using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore;
 
 namespace EngineeringKnowledgeAgent.Rag.Storage;
@@ -27,6 +29,64 @@ public sealed class SqlServerChunkStore(RagDbContext db) : IChunkStore
         }
 
         db.ChangeTracker.Clear();
+    }
+
+    // Exact search: a full scan is fast at this corpus size and has 100 % recall (ADR 0001).
+    public async Task<IReadOnlyList<SearchResult>> SearchAsync(
+        ReadOnlyMemory<float> query,
+        string embeddingModel,
+        SearchFilter filter,
+        int top,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        var chunks = db.Chunks.AsNoTracking().Where(c => c.EmbeddingModel == embeddingModel);
+        if (filter.PartNumbers.Count > 0)
+        {
+            var parts = filter.PartNumbers.ToArray();
+            chunks = chunks.Where(c => c.Document!.Parts.Any(p => parts.Contains(p.PartNumber)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.DocumentNumber))
+        {
+            chunks = chunks.Where(c => c.Document!.Number == filter.DocumentNumber);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.DocumentType))
+        {
+            chunks = chunks.Where(c => c.Document!.Type == filter.DocumentType);
+        }
+
+        var vector = new SqlVector<float>(query);
+        var matches = await chunks
+            .Select(c => new
+            {
+                c.Id,
+                c.Content,
+                c.Section,
+                c.PageStart,
+                c.PageEnd,
+                c.Document!.SourcePath,
+                c.Document.Title,
+                c.Document.Number,
+                c.Document.Revision,
+                Distance = EF.Functions.VectorDistance("cosine", c.Embedding, vector),
+            })
+            .OrderBy(m => m.Distance)
+            .ThenBy(m => m.Id)
+            .Take(top)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return [.. matches.Select(m => new SearchResult(m.Id, m.Content, m.Distance, new Citation(m.SourcePath, m.Title)
+        {
+            DocumentNumber = m.Number,
+            Revision = m.Revision,
+            Section = m.Section,
+            PageStart = m.PageStart,
+            PageEnd = m.PageEnd,
+        }))];
     }
 
     // Chunks and part links are removed by cascade.

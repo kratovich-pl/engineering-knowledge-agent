@@ -66,6 +66,21 @@ dotnet run --project src/EngineeringKnowledgeAgent.Ingestion -- corpus
 - **Idempotent:** a file is processed again only if its content, the chunking settings or the embedding model changed. `--prune` removes documents whose file is gone.
 - **Citations:** each chunk stores its section and, for PDFs, the page range (page of the file, not the printed page number).
 
+## Search
+
+`DocumentSearch.SearchAsync(query, filter, top)` is the retrieval API of the agent.
+
+- **Exact vector search** (cosine) in SQL Server, 5 passages by default and at most 20.
+- **Filters:** part numbers (any of them), document number and document type, as ordinary SQL conditions. The handbooks list no parts, so a part filter returns product documents only.
+- **Citations:** every passage carries the document (path, title, number, revision), section, page range and chunk id.
+- Hybrid keyword search and re-ranking are not included; the retrieval eval will show whether they are needed.
+
+Try it from the command line:
+
+```bash
+dotnet run --project src/EngineeringKnowledgeAgent.Ingestion -- search "How do I replace the mechanical seal?" --part PUR-30088 --top 3
+```
+
 ## PLM data model
 
 | Entity | Key | Notes |
