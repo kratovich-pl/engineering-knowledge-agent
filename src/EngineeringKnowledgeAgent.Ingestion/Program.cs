@@ -1,15 +1,11 @@
-using EngineeringKnowledgeAgent.Rag.Chunking;
-using EngineeringKnowledgeAgent.Rag.Embeddings;
+using EngineeringKnowledgeAgent.Rag;
 using EngineeringKnowledgeAgent.Rag.Ingestion;
 using EngineeringKnowledgeAgent.Rag.Search;
 using EngineeringKnowledgeAgent.Rag.Storage;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
-using OllamaSharp;
 
 const string Usage = """
     Usage:
@@ -70,23 +66,7 @@ if (string.IsNullOrEmpty(connectionString))
     return 1;
 }
 
-builder.Services.Configure<ChunkingOptions>(builder.Configuration.GetSection(ChunkingOptions.SectionName));
-builder.Services.AddOptions<EmbeddingOptions>()
-    .Bind(builder.Configuration.GetSection(EmbeddingOptions.SectionName))
-    .Validate(o => o.Provider == "Ollama", "Rag:Embeddings:Provider must be 'Ollama'.")
-    .Validate(o => Uri.IsWellFormedUriString(o.Endpoint, UriKind.Absolute), "Rag:Embeddings:Endpoint must be a URL.")
-    .Validate(o => !string.IsNullOrWhiteSpace(o.Model), "Rag:Embeddings:Model is required.")
-    .Validate(o => o.Dimensions == RagDbContext.VectorDimensions, $"Rag:Embeddings:Dimensions must be {RagDbContext.VectorDimensions}.");
-builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(services =>
-{
-    var options = services.GetRequiredService<IOptions<EmbeddingOptions>>().Value;
-    return new OllamaApiClient(new Uri(options.Endpoint), options.Model);
-});
-builder.Services.AddDbContext<RagDbContext>(options => RagDbContext.Configure(options, connectionString));
-builder.Services.AddScoped<IChunkStore, SqlServerChunkStore>();
-builder.Services.AddSingleton<EmbeddingService>();
-builder.Services.AddScoped<IngestionPipeline>();
-builder.Services.AddScoped<DocumentSearch>();
+builder.Services.AddRag(builder.Configuration, connectionString);
 
 using var host = builder.Build();
 using var scope = host.Services.CreateScope();

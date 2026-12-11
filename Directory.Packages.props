@@ -12,9 +12,16 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
   </ItemGroup>
+  <ItemGroup Label="Agent">
+    <!-- 1.28.x is the last line built on the .NET 10 (10.x) extension packages. -->
+    <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
+    <PackageVersion Include="Anthropic" Version="13.20.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
+  </ItemGroup>
   <ItemGroup Label="RAG">
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.15" />
     <PackageVersion Include="OllamaSharp" Version="5.5.2" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="YamlDotNet" Version="18.1.1" />
