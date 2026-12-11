@@ -82,7 +82,7 @@ Default to **`qwen3-embedding:0.6b` through Ollama**, 1024 dimensions, behind `I
 
 ## Cost per request
 
-The chat model is chosen in #9. Claude is the working assumption, accessed through `IChatClient`, with the model name from configuration. Estimates for one user question answered by the agent: about 3 model calls in the tool loop, about 18 000 input tokens in total (system prompt, tool definitions, 5 retrieved chunks of about 500 tokens, tool results) and about 1 000 output tokens. Prices are Anthropic API list prices per 1M tokens (input / output) as of 2026-12.
+The chat model is chosen in #9 (see [ADR 0002](0002-chat-model.md): a local model by default). The estimates below are for Claude, accessed through `IChatClient`, with the model name from configuration. Estimates for one user question answered by the agent: about 3 model calls in the tool loop, about 18 000 input tokens in total (system prompt, tool definitions, 5 retrieved chunks of about 500 tokens, tool results) and about 1 000 output tokens. Prices are Anthropic API list prices per 1M tokens (input / output) as of 2026-12.
 
 | Model | Price | Cost per question (no caching) |
 |---|---|---|

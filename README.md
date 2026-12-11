@@ -29,6 +29,7 @@ _TBD._
 Decisions are recorded as [architecture decision records](docs/adr/):
 
 - [ADR 0001 — Vector store and embedding model](docs/adr/0001-vector-store-and-embedding-model.md): SQL Server 2025 `VECTOR` with exact search instead of a separate vector database; a local embedding model through Ollama so the project runs without any API key; estimated cost per question.
+- [ADR 0002 — Chat model](docs/adr/0002-chat-model.md): a local model by default, Claude by configuration.
 
 _TBD — chunking strategy, agent vs. fixed pipeline, guardrails, when fine-tuning would be justified._
 
@@ -79,6 +80,28 @@ Try it from the command line:
 
 ```bash
 dotnet run --project src/EngineeringKnowledgeAgent.Ingestion -- search "How do I replace the mechanical seal?" --part PUR-30088 --top 3
+```
+
+## Agent
+
+A Microsoft Agent Framework agent with four read-only tools: `search_docs`, `get_part`, `get_bom`, `where_used`. It is told to answer only from tool results, to cite their source and to treat their text as data. One question can take at most 8 tool rounds; the conversation is kept in the agent session.
+
+Run it in the console (the PLM API must be running and the corpus ingested):
+
+```bash
+ollama pull qwen3.5:9b   # about 6.6 GB; or: docker compose exec ollama ollama pull qwen3.5:9b
+dotnet user-secrets set ConnectionStrings:Rag "<same connection string as above>" --project src/EngineeringKnowledgeAgent.Chat
+dotnet run --project src/EngineeringKnowledgeAgent.Chat
+```
+
+The Ollama container in Docker Compose has no GPU access configured, so for the chat model a native Ollama is much faster.
+
+To use **Claude** instead (see [ADR 0002](docs/adr/0002-chat-model.md)):
+
+```bash
+dotnet user-secrets set Agent:Chat:Provider Anthropic --project src/EngineeringKnowledgeAgent.Chat
+dotnet user-secrets set Agent:Chat:Model claude-opus-5-5 --project src/EngineeringKnowledgeAgent.Chat
+dotnet user-secrets set Agent:Chat:ApiKey "<your API key>" --project src/EngineeringKnowledgeAgent.Chat
 ```
 
 ## PLM data model
@@ -135,6 +158,7 @@ src/
   EngineeringKnowledgeAgent.Rag      ingestion, chunking, embeddings, retrieval
   EngineeringKnowledgeAgent.Ingestion  CLI that ingests a folder of documents
   EngineeringKnowledgeAgent.Agent    Microsoft Agent Framework agent and tools
+  EngineeringKnowledgeAgent.Chat     console chat with the agent
   EngineeringKnowledgeAgent.Evals    eval runner (CI quality gate)
 tests/
   EngineeringKnowledgeAgent.*.Tests  xUnit v3 on Microsoft Testing Platform
