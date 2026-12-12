@@ -22,6 +22,9 @@ internal sealed class FakeChunkStore : IChunkStore
 {
     public SearchFilter? LastFilter { get; private set; }
 
+    /// <summary>A search filtered by one of these parts finds nothing.</summary>
+    public HashSet<string> PartsWithoutDocuments { get; } = [];
+
     public Task<IReadOnlyList<SearchResult>> SearchAsync(
         ReadOnlyMemory<float> query, string embeddingModel, SearchFilter filter, int top, CancellationToken cancellationToken = default)
     {
@@ -31,7 +34,7 @@ internal sealed class FakeChunkStore : IChunkStore
             new(1, "Isolate the pump.", 0.1, new Citation("synthetic/seal.md", "Seal") { DocumentNumber = "DOC-1", Revision = "A", Section = "Safety" }),
             new(2, "Cavitation.", 0.2, new Citation("public/pumps.pdf", "Pumps") { PageStart = 10, PageEnd = 11 }),
         ];
-        return Task.FromResult(results);
+        return Task.FromResult(filter.PartNumbers.Any(PartsWithoutDocuments.Contains) ? [] : results);
     }
 
     public Task<IReadOnlyDictionary<string, DocumentHashes>> GetHashesAsync(CancellationToken cancellationToken = default) =>
