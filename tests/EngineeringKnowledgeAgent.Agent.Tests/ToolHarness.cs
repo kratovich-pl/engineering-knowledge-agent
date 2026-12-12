@@ -24,7 +24,8 @@ internal sealed class ToolHarness : IDisposable
         services.AddSingleton(new EmbeddingService(_generator, Options.Create(new EmbeddingOptions { Model = "test", Dimensions = 1 })));
         services.AddScoped<DocumentSearch>();
         _services = services.BuildServiceProvider();
-        Tools = new AgentTools(_services.GetRequiredService<IServiceScopeFactory>());
+        Tools = new AgentTools(
+            _services.GetRequiredService<IServiceScopeFactory>(), new ChangeRequestAuthor("tester@example.com"));
     }
 
     public FakeChunkStore Store { get; } = new();

@@ -44,7 +44,7 @@ public sealed class EngineeringAgentTests : IDisposable
         var options = model.Requests[0].Options!;
         Assert.Equal(EngineeringAgent.Instructions, options.Instructions);
         Assert.Equal(
-            [AgentTools.SearchDocs, AgentTools.GetPart, AgentTools.GetBom, AgentTools.WhereUsed],
+            [AgentTools.SearchDocs, AgentTools.GetPart, AgentTools.GetBom, AgentTools.WhereUsed, AgentTools.CreateChangeRequest],
             options.Tools!.Select(t => t.Name));
         Assert.Contains(model.Requests[1].Messages.SelectMany(m => m.Contents), c => c is FunctionResultContent);
         Assert.Contains(model.Requests[2].Messages, m => m.Text == "What comes first?");

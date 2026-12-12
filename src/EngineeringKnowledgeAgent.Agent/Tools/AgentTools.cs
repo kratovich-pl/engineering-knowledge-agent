@@ -8,15 +8,19 @@ using Microsoft.Extensions.DependencyInjection;
 namespace EngineeringKnowledgeAgent.Agent.Tools;
 
 /// <summary>
-/// The read-only tools of the agent. Failures are returned as <c>error</c> results rather than thrown,
-/// so the model can correct its arguments or tell the user what is unavailable.
+/// The tools of the agent. All of them only read, except <c>create_change_request</c>, which runs only after
+/// a human has approved the call (see <see cref="ToolApproval"/>). Failures are returned as <c>error</c> results
+/// rather than thrown, so the model can correct its arguments or tell the user what is unavailable.
 /// </summary>
-public sealed class AgentTools(IServiceScopeFactory scopes)
+public sealed class AgentTools(IServiceScopeFactory scopes, ChangeRequestAuthor author)
 {
     public const string SearchDocs = "search_docs";
     public const string GetPart = "get_part";
     public const string GetBom = "get_bom";
     public const string WhereUsed = "where_used";
+    public const string CreateChangeRequest = "create_change_request";
+
+    private static readonly string[] Priorities = ["Low", "Medium", "High", "Critical"];
 
     public IList<AITool> Create() =>
     [
@@ -24,6 +28,7 @@ public sealed class AgentTools(IServiceScopeFactory scopes)
         AIFunctionFactory.Create(GetPartAsync, GetPart),
         AIFunctionFactory.Create(GetBomAsync, GetBom),
         AIFunctionFactory.Create(WhereUsedAsync, WhereUsed),
+        new ApprovalRequiredAIFunction(AIFunctionFactory.Create(CreateChangeRequestAsync, CreateChangeRequest)),
     ];
 
     [Description("Searches technical documentation: product manuals, datasheets, procedures, specifications, reports "
@@ -126,6 +131,86 @@ public sealed class AgentTools(IServiceScopeFactory scopes)
                 truncated = usage.NextLink is not null,
             };
         }, cancellationToken);
+
+    [Description("Creates a change request in the PLM system, in status New. The user is asked to approve the call "
+        + "before it runs. Use it only when the user asks to create or raise a change request.")]
+    private async Task<object> CreateChangeRequestAsync(
+        [Description("Short title of the change, at most 200 characters.")] string title,
+        [Description("What should change and why.")] string description,
+        [Description("Low, Medium, High or Critical.")] string priority,
+        [Description("Every affected part with its revision. Look the revisions up with get_part; do not guess them.")]
+        AffectedPart[] affectedParts,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return Error("The title is empty.");
+        }
+
+        var level = Priorities.FirstOrDefault(p => string.Equals(p, priority?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (level is null)
+        {
+            return Error($"The priority must be one of: {string.Join(", ", Priorities)}.");
+        }
+
+        if (affectedParts is null || affectedParts.Length == 0
+            || affectedParts.Any(p => string.IsNullOrWhiteSpace(p?.Number) || string.IsNullOrWhiteSpace(p.Revision)))
+        {
+            return Error("Give at least one affected part, each with its number and revision.");
+        }
+
+        var scope = scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var plm = scope.ServiceProvider.GetRequiredService<PlmClient>();
+
+            // The human approved exactly these revisions, so none of them is replaced by a default.
+            var ids = new List<int>();
+            try
+            {
+                foreach (var affected in affectedParts)
+                {
+                    var revisions = await plm.GetRevisionsAsync(affected.Number, cancellationToken).ConfigureAwait(false);
+                    var part = revisions.FirstOrDefault(
+                        p => string.Equals(p.Revision, affected.Revision.Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (part is null)
+                    {
+                        return Error($"There is no part '{affected.Number}' rev '{affected.Revision}'. Nothing was created.");
+                    }
+
+                    ids.Add(part.Id);
+                }
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException)
+            {
+                return Error("The PLM system is not available. Nothing was created.");
+            }
+
+            try
+            {
+                var created = await plm.CreateChangeRequestAsync(
+                    new NewChangeRequest(title.Trim(), description?.Trim(), level, author.Name, ids), cancellationToken)
+                    .ConfigureAwait(false);
+                return new
+                {
+                    source = $"PLM change request {created.Number}",
+                    created.Number,
+                    created.Title,
+                    created.Status,
+                    created.Priority,
+                };
+            }
+            catch (PlmRejectedException e)
+            {
+                return Error($"The PLM system refused the change request: {e.Message} Nothing was created.");
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException)
+            {
+                // The request may have reached the server: a blind retry could create a duplicate.
+                return Error("The PLM system did not confirm the change request. It may or may not exist; do not retry.");
+            }
+        }
+    }
 
     // Looks up the revisions of the part and picks one: the requested, else the latest released, else the newest.
     private async Task<object> WithPlmAsync(

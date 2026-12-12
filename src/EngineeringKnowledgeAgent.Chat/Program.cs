@@ -1,5 +1,6 @@
 using System.Text;
 using EngineeringKnowledgeAgent.Agent;
+using EngineeringKnowledgeAgent.Agent.Tools;
 using EngineeringKnowledgeAgent.Rag;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -62,27 +63,59 @@ async Task AskAsync(string question)
 {
     try
     {
-        var midLine = false;
-        await foreach (var update in agent.RunStreamingAsync(question, session))
+        var message = new ChatMessage(ChatRole.User, question);
+        while (message is not null)
         {
-            foreach (var call in update.Contents.OfType<FunctionCallContent>())
-            {
-                var arguments = string.Join(", ", call.Arguments?.Select(a => $"{a.Key}: {a.Value}") ?? []);
-                Console.WriteLine($"{(midLine ? Environment.NewLine : null)}  [{call.Name}({arguments})]");
-                midLine = false;
-            }
-
-            if (update.Text.Length > 0)
-            {
-                Console.Write(update.Text);
-                midLine = !update.Text.EndsWith('\n');
-            }
+            message = await RunAsync(message);
         }
-
-        Console.WriteLine();
     }
     catch (HttpRequestException e)
     {
         await Console.Error.WriteLineAsync($"A service is not reachable: {e.Message}");
     }
+}
+
+// Streams one run. Returns the answers to the approval requests it ended with, to be sent in the next run.
+async Task<ChatMessage?> RunAsync(ChatMessage message)
+{
+    var midLine = false;
+    List<ToolApprovalRequestContent> requests = [];
+    await foreach (var update in agent.RunStreamingAsync(message, session))
+    {
+        requests.AddRange(update.Contents.OfType<ToolApprovalRequestContent>());
+        // A write call is shown by the approval prompt; it reappears here even when rejected.
+        foreach (var call in update.Contents.OfType<FunctionCallContent>().Where(c => c.Name != AgentTools.CreateChangeRequest))
+        {
+            var arguments = string.Join(", ", call.Arguments?.Select(a => $"{a.Key}: {a.Value}") ?? []);
+            Console.WriteLine($"{(midLine ? Environment.NewLine : null)}  [{call.Name}({arguments})]");
+            midLine = false;
+        }
+
+        if (update.Text.Length > 0)
+        {
+            Console.Write(update.Text);
+            midLine = !update.Text.EndsWith('\n');
+        }
+    }
+
+    Console.WriteLine();
+    return requests.Count == 0 ? null : await ToolApproval.RespondAsync(requests, AskApprovalAsync);
+}
+
+ValueTask<bool> AskApprovalAsync(FunctionCallContent call, CancellationToken cancellationToken)
+{
+    Console.WriteLine($"The assistant wants to run {ToolApproval.Describe(call)}");
+    Console.WriteLine($"Requested by: {host.Services.GetRequiredService<ChangeRequestAuthor>().Name}");
+
+    // Only a person at the keyboard can approve: piped input is never an approval.
+    if (Console.IsInputRedirected)
+    {
+        Console.WriteLine("Rejected: approval needs an interactive console.");
+        return ValueTask.FromResult(false);
+    }
+
+    Console.Write("Approve? [y/N] ");
+    var approved = Console.ReadLine()?.Trim().ToUpperInvariant() is "Y" or "YES";
+    Console.WriteLine(approved ? "Approved." : "Rejected.");
+    return ValueTask.FromResult(approved);
 }

@@ -1,9 +1,13 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace EngineeringKnowledgeAgent.Agent.Plm;
 
-/// <summary>Read access to the PLM OData API.</summary>
+/// <summary>
+/// Access to the PLM OData API. <see cref="CreateChangeRequestAsync"/> is the only write and does not ask for
+/// approval itself: the agent calls it only from a tool that requires it.
+/// </summary>
 public sealed class PlmClient(HttpClient http)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -30,6 +34,31 @@ public sealed class PlmClient(HttpClient http)
 
     public Task<PlmPage<PlmWhereUsed>> GetWhereUsedAsync(int partId, CancellationToken cancellationToken = default) =>
         GetAsync<PlmWhereUsed>($"odata/Parts({partId})/WhereUsed()", cancellationToken);
+
+    public async Task<PlmChangeRequest> CreateChangeRequestAsync(
+        NewChangeRequest changeRequest, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(changeRequest);
+
+        var body = new Dictionary<string, object?>
+        {
+            ["Title"] = changeRequest.Title,
+            ["Description"] = changeRequest.Description,
+            ["Priority"] = changeRequest.Priority,
+            ["RequestedBy"] = changeRequest.RequestedBy,
+            ["AffectedParts@odata.bind"] = changeRequest.AffectedPartIds.Select(id => $"Parts({id})").ToList(),
+        };
+        using var response = await http.PostAsJsonAsync(
+            new Uri("odata/ChangeRequests", UriKind.Relative), body, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            throw new PlmRejectedException(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<PlmChangeRequest>(Json, cancellationToken).ConfigureAwait(false)
+            ?? throw new JsonException("The PLM API returned no change request.");
+    }
 
     private async Task<PlmPage<T>> GetAsync<T>(string url, CancellationToken cancellationToken) =>
         await http.GetFromJsonAsync<PlmPage<T>>(new Uri(url, UriKind.Relative), Json, cancellationToken).ConfigureAwait(false)
