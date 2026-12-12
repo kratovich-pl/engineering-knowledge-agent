@@ -20,6 +20,14 @@ public static class ToolApproval
         WriteIndented = true,
     };
 
+    /// <summary>Whether a person has to decide about the call: true for every tool not known to only read.</summary>
+    public static bool NeedsUser(FunctionCallContent call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        return !ReadOnlyTools.Contains(call.Name, StringComparer.Ordinal);
+    }
+
     /// <summary>
     /// Asks <paramref name="approve"/> about every call that can change data. A response with such a call also
     /// turns the read-only calls next to it into requests; those are approved without asking.
@@ -36,8 +44,7 @@ public static class ToolApproval
         foreach (var request in requests)
         {
             var approved = request.ToolCall is FunctionCallContent call
-                && (ReadOnlyTools.Contains(call.Name, StringComparer.Ordinal)
-                    || await approve(call, cancellationToken).ConfigureAwait(false));
+                && (!NeedsUser(call) || await approve(call, cancellationToken).ConfigureAwait(false));
             responses.Add(request.CreateResponse(approved, approved ? null : "The user rejected this call."));
         }
 

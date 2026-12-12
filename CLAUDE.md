@@ -13,6 +13,7 @@ Engineering Knowledge Agent: an AI assistant for manufacturing engineers — RAG
 - `src/EngineeringKnowledgeAgent.Ingestion` — CLI that ingests a folder of documents
 - `src/EngineeringKnowledgeAgent.Agent` — agent and tools
 - `src/EngineeringKnowledgeAgent.Chat` — console chat with the agent
+- `src/EngineeringKnowledgeAgent.Api` — chat API with server-sent events
 - `src/EngineeringKnowledgeAgent.Evals` — eval runner
 - `tests/*.Tests` — xUnit v3 on Microsoft Testing Platform
 - `docs/adr/` — architecture decision records
