@@ -54,6 +54,10 @@ Written for this project and released under the repository's MIT licence. The pr
 
 The documents cross-reference each other (DOC-xxxxx) the way real technical documentation does, so retrieval questions can need more than one document.
 
+## Eval dataset
+
+The questions and reference answers in `evals/golden.yaml` were written for this project about the documents and the PLM data above. MIT licence.
+
 ## PLM data
 
 The parts, BOMs and change requests in the PLM database are synthetic and generated deterministically by `src/EngineeringKnowledgeAgent.PlmApi/Data/Seed/PlmSeedData.cs`. MIT licence, like the rest of the repository.
