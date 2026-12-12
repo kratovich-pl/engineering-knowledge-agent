@@ -1,0 +1,8 @@
+{
+  "retrievalHitRate": 0.8,
+  "toolCallCorrectness": 0.93,
+  "groundedness": 0.95,
+  "citationAccuracy": 0.98,
+  "answerCorrectness": 0.9,
+  "maxErrors": 1
+}

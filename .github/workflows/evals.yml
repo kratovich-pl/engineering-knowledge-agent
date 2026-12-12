@@ -1,0 +1,81 @@
+name: Evals
+
+# The full eval run: the agent and the judge answer every case of evals/golden.yaml
+# with Claude. A run costs about $1 (docs/evaluation.md), so it starts only when
+# someone asks for it: by hand, or with the `run-evals` label on a PR. Put the
+# label on again to repeat the run after new commits.
+# The retrieval evals are free and run on every PR, see ci.yml.
+#
+# Needs the repository secret ANTHROPIC_API_KEY.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: evals-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MODEL: claude-sonnet-5-5
+
+jobs:
+  eval-agent:
+    # PRs from forks get no secrets.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'run-evals' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check the API key
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::error::The repository secret ANTHROPIC_API_KEY is not set."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/eval-environment
+
+      - name: Start the PLM API
+        run: |
+          dotnet tool restore
+          dotnet ef database update --project src/EngineeringKnowledgeAgent.PlmApi --configuration Release --no-build
+          nohup dotnet run --project src/EngineeringKnowledgeAgent.PlmApi --configuration Release --no-build \
+            --no-launch-profile --urls http://localhost:5232 > plm-api.log 2>&1 &
+          if ! curl --silent --fail --retry 30 --retry-delay 2 --retry-connrefused http://localhost:5232/health; then
+            cat plm-api.log
+            exit 1
+          fi
+
+      - name: Agent evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          Agent__Chat__Provider: Anthropic
+          Agent__Chat__Model: ${{ env.MODEL }}
+          Evals__Judge__Provider: Anthropic
+          Evals__Judge__Model: ${{ env.MODEL }}
+          Evals__Judge__MaxOutputTokens: "4096"
+        run: >-
+          dotnet run --project src/EngineeringKnowledgeAgent.Evals --configuration Release --no-build --
+          --gate evals/gate-agent.json
+
+      - name: Publish the report
+        if: ${{ !cancelled() && hashFiles('eval-results/report.md') != '' }}
+        run: cat eval-results/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: eval-agent-report
+          path: eval-results/report.*
+          if-no-files-found: ignore

@@ -19,3 +19,19 @@ part or tool argument fails the build. The tests do not check the wording of the
 
 Additional read-only tool calls are allowed. `create_change_request` is allowed only where it is listed: in any
 other case a call to it is a failure. The order of `affectedParts` does not matter.
+
+## Quality gates
+
+`gate-retrieval.json` and `gate-agent.json` hold the thresholds of the two CI runs. A property is a minimum rate from
+0 to 1 (`retrievalHitRate`, `recallAtK`, `toolCallCorrectness`, `groundedness`, `citationAccuracy`,
+`answerCorrectness`) or `maxErrors`. A metric without a property is not checked; one with a property that the run did
+not measure fails.
+
+The thresholds sit below the results in [`docs/evaluation.md`](../docs/evaluation.md):
+
+- **Retrieval** is 84 % (21 of 25 cases) and does not depend on a chat model. The minimum of 80 % allows one more miss.
+- **Agent** results with Claude were 100 % in one run, and answers vary between runs. The minimums allow three wrong
+  tool calls, four wrong answers or two ungrounded ones out of 47 cases, and one case with an error.
+
+Raise a threshold when the results improve. Lowering one needs a reason in the PR.
+

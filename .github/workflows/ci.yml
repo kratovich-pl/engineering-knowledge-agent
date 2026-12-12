@@ -1,8 +1,9 @@
 name: CI
 
-# Build and test on every PR and on main. Integration tests start their own
-# SQL Server container through Testcontainers (same image as docker-compose.yml),
-# so the job needs no service container and no secrets.
+# Build and test, then the retrieval evals, on every PR and on main. Integration
+# tests start their own SQL Server container through Testcontainers (same image as
+# docker-compose.yml). Neither job needs secrets. The evals of the agent cost
+# money and have their own workflow, evals.yml.
 
 on:
   pull_request:
@@ -35,3 +36,29 @@ jobs:
 
       - name: Test
         run: dotnet test --no-build --configuration Release
+
+  # Deterministic and free: searches with a local embedding model, no chat model.
+  eval-retrieval:
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/eval-environment
+
+      - name: Retrieval evals
+        run: >-
+          dotnet run --project src/EngineeringKnowledgeAgent.Evals --configuration Release --no-build --
+          --retrieval-only --gate evals/gate-retrieval.json
+
+      - name: Publish the report
+        if: ${{ !cancelled() && hashFiles('eval-results/report.md') != '' }}
+        run: cat eval-results/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: eval-retrieval-report
+          path: eval-results/report.*
+          if-no-files-found: ignore
