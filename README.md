@@ -224,6 +224,13 @@ POST /odata/ChangeRequests
 - **Read-only master data:** parts, BOM lines and documents cannot be written through the API; change requests can only be created. The OData Capabilities annotations in `$metadata` (and so the OpenAPI document) say exactly that.
 - **No approval in the API:** like a real PLM, the API trusts its caller. Human-in-the-loop approval for `create_change_request` lives in the agent.
 
+## Golden eval dataset
+
+[`evals/golden.yaml`](evals/golden.yaml) holds the reference questions about the documentation, the PLM data and both
+together, plus writes that need approval and requests that must be refused. Each case names the passages retrieval
+should find and the tool calls the agent should make; [`evals/README.md`](evals/README.md) describes the format.
+The tests check the expected passages, parts and tool arguments against the corpus, the seed data and the tools.
+
 ## Repository layout
 
 ```
@@ -238,6 +245,7 @@ src/
   EngineeringKnowledgeAgent.Evals    eval runner (CI quality gate)
 tests/
   EngineeringKnowledgeAgent.*.Tests  xUnit v3 on Microsoft Testing Platform
+evals/                               golden dataset: reference questions with expected sources and tool calls
 corpus/
   public/                            public-domain DOE handbooks (PDF)
   synthetic/                         synthetic product documents (Markdown, linked to part numbers)

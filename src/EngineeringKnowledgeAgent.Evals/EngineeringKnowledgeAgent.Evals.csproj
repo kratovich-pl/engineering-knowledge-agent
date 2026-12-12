@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="YamlDotNet" />
     <ProjectReference Include="../EngineeringKnowledgeAgent.Agent/EngineeringKnowledgeAgent.Agent.csproj" />
     <ProjectReference Include="../EngineeringKnowledgeAgent.Rag/EngineeringKnowledgeAgent.Rag.csproj" />
   </ItemGroup>
