@@ -105,4 +105,8 @@ public sealed class AgentToolsTests(SeededPlmApi api) : IDisposable
         Assert.NotEmpty(result.GetProperty("passages").EnumerateArray());
         Assert.Contains("PUR-99999", result.GetProperty("note").GetString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Instructions_name_no_source_that_could_be_copied_into_an_answer() =>
+        Assert.DoesNotMatch("DOC-[0-9]{5}|(ASM|MFG|PUR)-[0-9]{5}", EngineeringAgent.Instructions);
 }
