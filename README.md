@@ -108,6 +108,41 @@ dotnet user-secrets set Agent:Chat:Model claude-opus-5-5 --project src/Engineeri
 dotnet user-secrets set Agent:Chat:ApiKey "<your API key>" --project src/EngineeringKnowledgeAgent.Chat
 ```
 
+## Chat API
+
+HTTP access to the agent for the UI, on http://localhost:5233. It needs what the console chat needs, with its own user secrets:
+
+```bash
+dotnet user-secrets set ConnectionStrings:Rag "<same connection string as above>" --project src/EngineeringKnowledgeAgent.Api
+dotnet run --project src/EngineeringKnowledgeAgent.Api
+```
+
+To use Claude, set the same `Agent:Chat` secrets for this project as for the console chat.
+
+| Endpoint | |
+|---|---|
+| `POST /api/conversations` | Starts a conversation: `{ "conversationId": "..." }` |
+| `POST /api/conversations/{id}/messages` | `{ "message": "..." }`; answers with a stream of events |
+| `POST /api/conversations/{id}/approvals` | `{ "decisions": [{ "requestId": "...", "approved": true }] }`; answers with a stream of events |
+| `DELETE /api/conversations/{id}` | Forgets the conversation |
+
+Both streams are server-sent events with JSON data:
+
+| Event | Data |
+|---|---|
+| `text` | `text`: the next piece of the answer |
+| `tool_call` | `callId`, `name`, `arguments` |
+| `tool_result` | `callId`, `name`, `status` (`ok`, `error`, `rejected`), `error` |
+| `citation` | `callId`, `source` as cited in the answer, `text` of the passage for document search |
+| `approval_request` | `requestId`, `callId`, `name`, `arguments`, `requestedBy` |
+| `error` | `message` |
+| `done` | Always last. `status`: `completed`, `awaiting_approval`, `failed` |
+
+- The server keeps the pending call: a client only sends yes or no, for every pending request at once, and each answer counts once. Until then new messages get `409 Conflict`.
+- If a run fails after an approval, the conversation is dropped, so the approval cannot be used again. Check the PLM system before retrying.
+- Conversations live in memory (at most 100; a restart forgets them).
+- There is **no authentication**: whoever reaches the API can approve writes. Keep it on localhost; there is no CORS, so a UI in development goes through a proxy.
+
 ## PLM data model
 
 | Entity | Key | Notes |
@@ -164,6 +199,7 @@ src/
   EngineeringKnowledgeAgent.Ingestion  CLI that ingests a folder of documents
   EngineeringKnowledgeAgent.Agent    Microsoft Agent Framework agent and tools
   EngineeringKnowledgeAgent.Chat     console chat with the agent
+  EngineeringKnowledgeAgent.Api      chat API with server-sent events
   EngineeringKnowledgeAgent.Evals    eval runner (CI quality gate)
 tests/
   EngineeringKnowledgeAgent.*.Tests  xUnit v3 on Microsoft Testing Platform
