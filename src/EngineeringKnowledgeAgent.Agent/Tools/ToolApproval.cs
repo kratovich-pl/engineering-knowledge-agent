@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
+using EngineeringKnowledgeAgent.Agent.Observability;
 using Microsoft.Extensions.AI;
 
 namespace EngineeringKnowledgeAgent.Agent.Tools;
@@ -43,8 +44,20 @@ public static class ToolApproval
         List<AIContent> responses = [];
         foreach (var request in requests)
         {
-            var approved = request.ToolCall is FunctionCallContent call
-                && (!NeedsUser(call) || await approve(call, cancellationToken).ConfigureAwait(false));
+            var approved = false;
+            if (request.ToolCall is FunctionCallContent call)
+            {
+                if (NeedsUser(call))
+                {
+                    approved = await approve(call, cancellationToken).ConfigureAwait(false);
+                    AgentTelemetry.Decided(call.Name, approved);
+                }
+                else
+                {
+                    approved = true;
+                }
+            }
+
             responses.Add(request.CreateResponse(approved, approved ? null : "The user rejected this call."));
         }
 

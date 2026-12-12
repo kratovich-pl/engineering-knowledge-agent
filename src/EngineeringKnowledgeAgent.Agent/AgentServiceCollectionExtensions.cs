@@ -1,4 +1,5 @@
 using EngineeringKnowledgeAgent.Agent.Chat;
+using EngineeringKnowledgeAgent.Agent.Observability;
 using EngineeringKnowledgeAgent.Agent.Plm;
 using EngineeringKnowledgeAgent.Agent.Tools;
 using Microsoft.Agents.AI;
@@ -37,7 +38,8 @@ public static class AgentServiceCollectionExtensions
         services.AddSingleton<AIAgent>(provider => EngineeringAgent.Create(
             provider.GetRequiredService<Microsoft.Extensions.AI.IChatClient>(),
             chat,
-            provider.GetRequiredService<AgentTools>()));
+            provider.GetRequiredService<AgentTools>(),
+            configuration.GetSection($"Agent:Pricing:{chat.Model}").Get<ModelPrice>()));
         return services;
     }
 }

@@ -1,4 +1,5 @@
 using EngineeringKnowledgeAgent.Agent.Chat;
+using EngineeringKnowledgeAgent.Agent.Observability;
 using EngineeringKnowledgeAgent.Agent.Tools;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -28,18 +29,31 @@ public static class EngineeringAgent
         6. Be concise. Reply in the language of the question.
         """;
 
-    public static AIAgent Create(IChatClient chatClient, ChatSettings settings, AgentTools tools)
+    public static AIAgent Create(IChatClient chatClient, ChatSettings settings, AgentTools tools, ModelPrice? price = null)
     {
         ArgumentNullException.ThrowIfNull(chatClient);
+        ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(tools);
 
         var options = ChatClientFactory.CreateOptions(settings);
         options.Instructions = Instructions;
         options.Tools = tools.Create();
 
-        var client = chatClient.AsBuilder()
-            .UseFunctionInvocation(configure: f => f.MaximumIterationsPerRequest = MaxToolRounds)
-            .Build();
-        return new ChatClientAgent(client, new ChatClientAgentOptions { Name = "engineering-assistant", ChatOptions = options });
+        // Outermost first: the tool loop, then one span and one cost entry for every call of the model.
+        var builder = chatClient.AsBuilder()
+            .UseFunctionInvocation(configure: f =>
+            {
+                f.MaximumIterationsPerRequest = MaxToolRounds;
+                f.FunctionInvoker = AgentTelemetry.InvokeToolAsync;
+            })
+            .UseOpenTelemetry(sourceName: AgentTelemetry.SourceName);
+        if (price is not null)
+        {
+            builder.Use(inner => new CostChatClient(inner, settings.Model, price));
+        }
+
+        var agent = new ChatClientAgent(
+            builder.Build(), new ChatClientAgentOptions { Name = "engineering-assistant", ChatOptions = options });
+        return agent.AsBuilder().UseOpenTelemetry(AgentTelemetry.SourceName).Build();
     }
 }

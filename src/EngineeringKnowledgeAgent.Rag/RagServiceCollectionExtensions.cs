@@ -28,7 +28,9 @@ public static class RagServiceCollectionExtensions
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(provider =>
         {
             var options = provider.GetRequiredService<IOptions<EmbeddingOptions>>().Value;
-            return new OllamaApiClient(new Uri(options.Endpoint), options.Model);
+            IEmbeddingGenerator<string, Embedding<float>> generator =
+                new OllamaApiClient(new Uri(options.Endpoint), options.Model);
+            return generator.AsBuilder().UseOpenTelemetry(sourceName: DocumentSearch.SourceName).Build();
         });
         services.AddDbContext<RagDbContext>(options => RagDbContext.Configure(options, connectionString));
         services.AddScoped<IChunkStore, SqlServerChunkStore>();

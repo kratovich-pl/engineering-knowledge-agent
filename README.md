@@ -143,6 +143,29 @@ Both streams are server-sent events with JSON data:
 - Conversations live in memory (at most 100; a restart forgets them).
 - There is **no authentication**: whoever reaches the API can approve writes. Keep it on localhost; there is no CORS, so a UI in development goes through a proxy.
 
+## Observability
+
+The PLM API, the chat API and the console chat emit OpenTelemetry traces and metrics. They are exported over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (the other standard `OTEL_*` settings apply too); without it nothing is sent.
+
+```powershell
+$env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4317"
+dotnet run --project src/EngineeringKnowledgeAgent.Api
+```
+
+One question is one trace: HTTP request → `invoke_agent` → model calls (`chat`) and `execute_tool` → `embeddings` and `vector_search` → SQL, or HTTP to the PLM API and its SQL.
+
+| Metric | |
+|---|---|
+| `http.server.request.duration` | Latency of requests (built into ASP.NET Core) |
+| `gen_ai.client.operation.duration`, `gen_ai.client.token.usage` | Latency and input/output tokens of model and embedding calls |
+| `agent.tool.calls`, `agent.tool.duration` | Tool calls by tool and outcome |
+| `agent.tool.approvals` | Approved and rejected write calls |
+| `agent.cost` | Estimated USD of chat model calls |
+
+The cost uses the list prices in `Agent:Pricing:{model}` (USD per million input and output tokens). A model without a price, such as the local one, adds nothing; prompt caching discounts are not considered.
+
+Prompts, answers, tool arguments and results are not recorded.
+
 ## PLM data model
 
 | Entity | Key | Notes |
@@ -200,6 +223,7 @@ src/
   EngineeringKnowledgeAgent.Agent    Microsoft Agent Framework agent and tools
   EngineeringKnowledgeAgent.Chat     console chat with the agent
   EngineeringKnowledgeAgent.Api      chat API with server-sent events
+  EngineeringKnowledgeAgent.Telemetry  OpenTelemetry setup shared by the services
   EngineeringKnowledgeAgent.Evals    eval runner (CI quality gate)
 tests/
   EngineeringKnowledgeAgent.*.Tests  xUnit v3 on Microsoft Testing Platform

@@ -1,6 +1,8 @@
 using EngineeringKnowledgeAgent.Agent;
 using EngineeringKnowledgeAgent.Api.Conversations;
 using EngineeringKnowledgeAgent.Rag;
+using EngineeringKnowledgeAgent.Telemetry;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +13,8 @@ if (string.IsNullOrEmpty(connectionString))
     throw new InvalidOperationException("Connection string 'Rag' is missing (user secrets or ConnectionStrings__Rag).");
 }
 
+builder.AddTelemetry("eka-api", tracing => tracing.AddAspNetCoreInstrumentation(
+    options => options.Filter = context => context.Request.Path != "/health"));
 builder.Services.AddRag(builder.Configuration, connectionString);
 builder.Services.AddEngineeringAgent(builder.Configuration);
 builder.Services.AddSingleton<ConversationStore>();
