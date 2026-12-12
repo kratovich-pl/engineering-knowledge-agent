@@ -231,6 +231,32 @@ together, plus writes that need approval and requests that must be refused. Each
 should find and the tool calls the agent should make; [`evals/README.md`](evals/README.md) describes the format.
 The tests check the expected passages, parts and tool arguments against the corpus, the seed data and the tools.
 
+## Running the evals
+
+The runner asks the agent every question of the dataset and measures:
+
+| Metric | How |
+|---|---|
+| Retrieval hit rate, recall@k | Search with the question as query; which expected passages are among the top k |
+| Tool-call correctness | The expected calls were made with the listed arguments, and no other write |
+| Groundedness, answer correctness | A judge model compares the answer with the tool results and the reference answer |
+| Latency, tokens, cost | Per case and per run, at the list prices in `Agent:Pricing` |
+
+It needs what the console chat needs (the PLM API running, the corpus ingested), with its own user secrets:
+
+```bash
+dotnet user-secrets set ConnectionStrings:Rag "<same connection string as above>" --project src/EngineeringKnowledgeAgent.Evals
+dotnet run --project src/EngineeringKnowledgeAgent.Evals                     # everything, from the repository root
+dotnet run --project src/EngineeringKnowledgeAgent.Evals -- --retrieval-only # search metrics only, no chat model
+```
+
+`--case <id>` (repeatable) runs single cases, `--top <k>` sets k, `--out <folder>` moves the reports
+(`eval-results/report.json` and `report.md` by default). Approved change requests are answered by the runner itself,
+so a run does not change the PLM data.
+
+The judge has its own settings, `Evals:Judge`, with the same fields as `Agent:Chat`. By default it is the same local
+model as the agent, which means the model grades its own answers; set a stronger one for numbers to rely on.
+
 ## Repository layout
 
 ```

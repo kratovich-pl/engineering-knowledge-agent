@@ -494,3 +494,6 @@ appsettings.*.local.json
 
 # Eval run outputs
 eval-results/
+
+# Eval reports
+eval-results/
