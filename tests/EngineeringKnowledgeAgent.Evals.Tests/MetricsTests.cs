@@ -80,6 +80,7 @@ public sealed class MetricsTests
         good.ToolProblems = [];
         good.Verdict = new Verdict(true, true, "ok");
         good.Seconds = 2;
+        good.Citations = new Citations(4, ["x"]);
         good.AgentTokens = new TokenCount(1_000_000, 0);
         var broken = Result("broken");
         broken.Error = "boom | <b>";
@@ -89,6 +90,7 @@ public sealed class MetricsTests
 
         Assert.Equal(0.5, report.Summary.ToolCallCorrectness);
         Assert.Equal(0.5, report.Summary.Groundedness);
+        Assert.Equal(0.75, report.Summary.CitationAccuracy);
         Assert.Equal(1, report.Summary.RetrievalHitRate);
         Assert.Equal(0.5, report.Summary.RecallAtK);
         Assert.Equal(3, report.Summary.CostUsd);

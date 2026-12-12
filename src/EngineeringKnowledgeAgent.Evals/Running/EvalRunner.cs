@@ -116,6 +116,7 @@ public sealed class EvalRunner(
         result.AgentTokens = TokenCount.From(usage);
         result.ToolCalls = calls.Select(c => $"{c.Name} {JsonSerializer.Serialize(c.Arguments)}").ToList();
         result.ToolProblems = ToolCallScorer.Problems(golden.ToolCalls, calls);
+        result.Citations = CitationScorer.Check(result.Answer!, results.Values);
 
         var transcript = new StringBuilder();
         foreach (var call in calls)

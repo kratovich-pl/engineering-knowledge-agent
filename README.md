@@ -240,6 +240,7 @@ The runner asks the agent every question of the dataset and measures:
 | Retrieval hit rate, recall@k | Search with the question as query; which expected passages are among the top k |
 | Tool-call correctness | The expected calls were made with the listed arguments, and no other write |
 | Groundedness, answer correctness | A judge model compares the answer with the tool results and the reference answer |
+| Citation accuracy | Checked in code: each source the answer cites in brackets was returned by a tool |
 | Latency, tokens, cost | Per case and per run, at the list prices in `Agent:Pricing` |
 
 It needs what the console chat needs (the PLM API running, the corpus ingested), with its own user secrets:
