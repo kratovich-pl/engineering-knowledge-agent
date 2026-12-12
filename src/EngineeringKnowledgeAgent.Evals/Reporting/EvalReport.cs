@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using EngineeringKnowledgeAgent.Agent.Observability;
 using EngineeringKnowledgeAgent.Evals.Dataset;
 using EngineeringKnowledgeAgent.Evals.Judging;
+using EngineeringKnowledgeAgent.Evals.Metrics;
 using Microsoft.Extensions.AI;
 
 namespace EngineeringKnowledgeAgent.Evals.Reporting;
@@ -43,6 +44,8 @@ public sealed class CaseResult
     /// <summary>Null when the agent did not run; empty when its calls were right.</summary>
     public IReadOnlyList<string>? ToolProblems { get; set; }
 
+    public Citations? Citations { get; set; }
+
     public Verdict? Verdict { get; set; }
 
     /// <summary>Time the agent needed, without retrieval and judge.</summary>
@@ -72,6 +75,7 @@ public sealed record EvalSummary(
     double? RecallAtK,
     double? ToolCallCorrectness,
     double? Groundedness,
+    double? CitationAccuracy,
     double? AnswerCorrectness,
     double? MeanSeconds,
     double? P95Seconds,
@@ -101,6 +105,8 @@ public sealed record EvalReport(RunSettings Settings, EvalSummary Summary, IRead
         var times = cases.Where(c => c.Seconds.HasValue).Select(c => c.Seconds!.Value).Order().ToList();
         var agentTokens = Sum(cases.Select(c => c.AgentTokens));
         var judgeTokens = Sum(cases.Select(c => c.JudgeTokens));
+        var cited = cases.Sum(c => c.Citations?.Total ?? 0);
+        var invalid = cases.Sum(c => c.Citations?.Invalid.Count ?? 0);
         var summary = new EvalSummary(
             cases.Count,
             cases.Count(c => c.Error is not null),
@@ -108,6 +114,7 @@ public sealed record EvalReport(RunSettings Settings, EvalSummary Summary, IRead
             Mean(recalls),
             settings.AgentModel is null ? null : Mean(cases.Select(c => c.ToolProblems is { Count: 0 } && c.Error is null ? 1.0 : 0)),
             settings.JudgeModel is null ? null : Mean(cases.Select(c => c.Verdict?.Grounded == true ? 1.0 : 0)),
+            cited == 0 ? null : (double)(cited - invalid) / cited,
             settings.JudgeModel is null ? null : Mean(cases.Select(c => c.Verdict?.Correct == true ? 1.0 : 0)),
             Mean(times),
             // Nearest rank.
@@ -140,6 +147,7 @@ public sealed record EvalReport(RunSettings Settings, EvalSummary Summary, IRead
         Line(text, $"| Recall@{Settings.TopK} | {Percent(Summary.RecallAtK)} |");
         Line(text, $"| Tool-call correctness | {Percent(Summary.ToolCallCorrectness)} |");
         Line(text, $"| Groundedness | {Percent(Summary.Groundedness)} |");
+        Line(text, $"| Citations of a returned source | {Percent(Summary.CitationAccuracy)} |");
         Line(text, $"| Answer correctness | {Percent(Summary.AnswerCorrectness)} |");
         Line(text, $"| Latency per case, mean / p95 | {Seconds(Summary.MeanSeconds)} / {Seconds(Summary.P95Seconds)} |");
         Line(text, $"| Agent tokens, input / output | {Summary.AgentTokens.Input} / {Summary.AgentTokens.Output} |");
@@ -176,6 +184,11 @@ public sealed record EvalReport(RunSettings Settings, EvalSummary Summary, IRead
         foreach (var problem in result.ToolProblems ?? [])
         {
             yield return problem;
+        }
+
+        foreach (var citation in result.Citations?.Invalid.Distinct() ?? [])
+        {
+            yield return $"cites a source no tool returned: [{citation}]";
         }
 
         if (result.Verdict is { } verdict && !(verdict.Grounded && verdict.Correct))
