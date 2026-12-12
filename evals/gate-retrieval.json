@@ -1,0 +1,5 @@
+{
+  "retrievalHitRate": 0.8,
+  "recallAtK": 0.8,
+  "maxErrors": 0
+}

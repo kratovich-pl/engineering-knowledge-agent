@@ -270,6 +270,19 @@ so a run does not change the PLM data.
 The judge has its own settings, `Evals:Judge`, with the same fields as `Agent:Chat`. By default it is the same local
 model as the agent, which means the model grades its own answers; set a stronger one for numbers to rely on.
 
+### Quality gate in CI
+
+`--gate <file>` holds a run against thresholds and exits with code 3 when one is missed; the report ends with a table
+of the checks. CI uses two gates, described in [`evals/README.md`](evals/README.md#quality-gates):
+
+| Run | When | Cost | Gate |
+|---|---|---|---|
+| Retrieval, in [`ci.yml`](.github/workflows/ci.yml) after build and tests | every PR and `main` | free, no secrets | `evals/gate-retrieval.json` |
+| Agent and judge with Claude, in [`evals.yml`](.github/workflows/evals.yml) | by hand, or the `run-evals` label on a PR | about $1 | `evals/gate-agent.json` |
+
+The second needs the repository secret `ANTHROPIC_API_KEY`. Both publish the report as the job summary and as an
+artifact.
+
 ## Repository layout
 
 ```

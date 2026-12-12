@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using System.Text.Json;
 using EngineeringKnowledgeAgent.Agent;
 using EngineeringKnowledgeAgent.Agent.Chat;
 using EngineeringKnowledgeAgent.Agent.Observability;
@@ -16,8 +17,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 // Eval runner. Usage: [--retrieval-only] [--case <id>]... [--top <k>] [--dataset <file>] [--out <folder>]
-// Exit code: 0 the run is complete, 1 some cases ended in an error, 2 it could not run.
-// Thresholds for the metrics belong to the CI quality gate (issue #16).
+//        [--gate <file>]
+// Exit code: 0 the run is complete, 1 some cases ended in an error, 2 it could not run,
+// 3 it missed a threshold of the --gate file. With a gate, its maxErrors decides about errors instead of code 1.
 Console.OutputEncoding = Encoding.UTF8;
 
 var retrievalOnly = false;
@@ -25,6 +27,7 @@ var only = new HashSet<string>(StringComparer.Ordinal);
 var top = DocumentSearch.DefaultTop;
 var datasetPath = Path.Combine("evals", "golden.yaml");
 var output = "eval-results";
+string? gatePath = null;
 for (var i = 0; i < args.Length; i++)
 {
     var value = i + 1 < args.Length ? args[i + 1] : null;
@@ -45,6 +48,9 @@ for (var i = 0; i < args.Length; i++)
         case "--out" when value is not null:
             output = value;
             break;
+        case "--gate" when value is not null:
+            gatePath = value;
+            break;
         default:
             await Console.Error.WriteLineAsync($"Unknown or incomplete argument '{args[i]}'.");
             return 2;
@@ -57,6 +63,21 @@ if (!File.Exists(datasetPath))
 {
     await Console.Error.WriteLineAsync($"No dataset at '{datasetPath}'. Run from the repository root or pass --dataset.");
     return 2;
+}
+
+// Read before the run, so that a mistake in the file does not cost a whole run.
+QualityGate? gate = null;
+if (gatePath is not null)
+{
+    try
+    {
+        gate = QualityGate.Parse(await File.ReadAllTextAsync(gatePath));
+    }
+    catch (Exception e) when (e is IOException or JsonException)
+    {
+        await Console.Error.WriteLineAsync($"Cannot use the gate '{gatePath}': {e.Message}");
+        return 2;
+    }
 }
 
 var dataset = GoldenDataset.Parse(await File.ReadAllTextAsync(datasetPath));
@@ -163,10 +184,20 @@ var report = EvalReport.Create(
     builder.Configuration.GetSection($"Agent:Pricing:{chat.Model}").Get<ModelPrice>(),
     builder.Configuration.GetSection($"Agent:Pricing:{judgeSettings.Model}").Get<ModelPrice>());
 
+var checks = gate?.Check(report.Summary);
+var markdown = checks is null
+    ? report.ToMarkdown()
+    : report.ToMarkdown() + Environment.NewLine + QualityGate.ToMarkdown(checks);
+
 Directory.CreateDirectory(output);
 await File.WriteAllTextAsync(Path.Combine(output, "report.json"), report.ToJson());
-await File.WriteAllTextAsync(Path.Combine(output, "report.md"), report.ToMarkdown());
+await File.WriteAllTextAsync(Path.Combine(output, "report.md"), markdown);
 Console.WriteLine();
-Console.WriteLine(report.ToMarkdown());
+Console.WriteLine(markdown);
 Console.WriteLine($"Reports written to {Path.GetFullPath(output)}");
+if (checks is not null)
+{
+    return checks.All(c => c.Passed) ? 0 : 3;
+}
+
 return report.Summary.Errors == 0 ? 0 : 1;

@@ -1,0 +1,38 @@
+name: Eval environment
+description: >-
+  Builds the solution, starts SQL Server and Ollama from docker-compose.yml, downloads the embedding model and
+  ingests the corpus. Later steps of the job get ConnectionStrings__Rag and ConnectionStrings__Plm.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    - name: Build
+      shell: bash
+      run: dotnet build --configuration Release
+
+    # The database lives only as long as the job, so its password is made up here.
+    - name: Start SQL Server and Ollama
+      shell: bash
+      run: |
+        password="Ci1!$(openssl rand -hex 16)"
+        echo "::add-mask::$password"
+        connection="Server=localhost,1433;Database=Plm;User Id=sa;Password=$password;TrustServerCertificate=True"
+        echo "::add-mask::$connection"
+        {
+          echo "MSSQL_SA_PASSWORD=$password"
+          echo "ConnectionStrings__Rag=$connection"
+          echo "ConnectionStrings__Plm=$connection"
+        } >> "$GITHUB_ENV"
+        MSSQL_SA_PASSWORD="$password" docker compose up -d --wait sqlserver ollama
+
+    - name: Download the embedding model
+      shell: bash
+      run: docker compose run --rm ollama-pull
+
+    - name: Ingest the corpus
+      shell: bash
+      run: dotnet run --project src/EngineeringKnowledgeAgent.Ingestion --configuration Release --no-build -- corpus
