@@ -145,12 +145,23 @@ Both streams are server-sent events with JSON data:
 
 ## Observability
 
-The PLM API, the chat API and the console chat emit OpenTelemetry traces and metrics. They are exported over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (the other standard `OTEL_*` settings apply too); without it nothing is sent.
+The PLM API, the chat API and the console chat emit OpenTelemetry traces, metrics and logs. They are exported over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (the other standard `OTEL_*` settings apply too); without it nothing is sent.
+
+The local stack is an OpenTelemetry Collector that feeds Tempo (traces), Prometheus (metrics) and Loki (logs), with Grafana on top:
+
+```bash
+docker compose --profile observability up -d
+```
+
+Then set the endpoint in every terminal that runs a service, before `dotnet run`:
 
 ```powershell
 $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4317"
+$env:OTEL_METRIC_EXPORT_INTERVAL = "5000"   # optional: metrics every 5 s instead of every minute
 dotnet run --project src/EngineeringKnowledgeAgent.Api
 ```
+
+Grafana on http://localhost:3000 opens the provisioned dashboard: latency, tokens, cost, tool calls, approvals, errors and recent agent runs (click a trace ID and choose **Show trace** to see its spans and logs below the table). It needs no sign-in, so its port and the OTLP ports are bound to localhost only. Data lasts as long as the containers. Change `GRAFANA_PORT`, `OTLP_GRPC_PORT` or `OTLP_HTTP_PORT` in `.env` if a port is taken.
 
 One question is one trace: HTTP request → `invoke_agent` → model calls (`chat`) and `execute_tool` → `embeddings` and `vector_search` → SQL, or HTTP to the PLM API and its SQL.
 
@@ -164,7 +175,7 @@ One question is one trace: HTTP request → `invoke_agent` → model calls (`cha
 
 The cost uses the list prices in `Agent:Pricing:{model}` (USD per million input and output tokens). A model without a price, such as the local one, adds nothing; prompt caching discounts are not considered.
 
-Prompts, answers, tool arguments and results are not recorded.
+Prompts, answers, tool arguments and results are not recorded in traces or metrics.
 
 ## PLM data model
 

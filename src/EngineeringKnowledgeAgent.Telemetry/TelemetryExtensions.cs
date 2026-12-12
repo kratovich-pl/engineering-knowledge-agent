@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -14,7 +15,7 @@ public static class TelemetryExtensions
     public const string Sources = "EngineeringKnowledgeAgent.*";
 
     /// <summary>
-    /// Traces and metrics of the service: its own, outgoing HTTP and SQL. They are exported over OTLP when
+    /// Traces and metrics of the service: its own, outgoing HTTP and SQL. They and the logs are exported over OTLP when
     /// <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is set; the other standard <c>OTEL_*</c> settings apply too.
     /// </summary>
     public static IHostApplicationBuilder AddTelemetry(
@@ -47,6 +48,12 @@ public static class TelemetryExtensions
                     metrics.AddOtlpExporter();
                 }
             });
+        if (export)
+        {
+            builder.Services.AddOpenTelemetry().WithLogging(
+                logs => logs.AddOtlpExporter(), options => options.IncludeFormattedMessage = true);
+        }
+
         return builder;
     }
 }

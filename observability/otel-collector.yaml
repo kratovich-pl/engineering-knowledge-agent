@@ -1,0 +1,36 @@
+# Receives OTLP from the applications and passes each signal to its store.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+exporters:
+  otlp_grpc/tempo:
+    sending_queue:
+      batch:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  otlp_http/prometheus:
+    sending_queue:
+      batch:
+    endpoint: http://prometheus:9090/api/v1/otlp
+  otlp_http/loki:
+    sending_queue:
+      batch:
+    endpoint: http://loki:3100/otlp
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_grpc/tempo]
+    metrics:
+      receivers: [otlp]
+      exporters: [otlp_http/prometheus]
+    logs:
+      receivers: [otlp]
+      exporters: [otlp_http/loki]
