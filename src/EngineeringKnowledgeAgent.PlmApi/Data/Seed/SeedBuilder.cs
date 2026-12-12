@@ -14,6 +14,7 @@ internal sealed class SeedBuilder
     private readonly List<Part> _parts = [];
     private readonly List<BomLine> _bomLines = [];
     private readonly List<ChangeRequest> _changeRequests = [];
+    private readonly List<Document> _documents = [];
     private readonly Dictionary<PartType, int> _nextNumber = new()
     {
         [PartType.Assembly] = 10001,
@@ -104,7 +105,33 @@ internal sealed class SeedBuilder
         _changeRequests.Add(changeRequest);
     }
 
-    public PlmSeedData Build() => new(_parts, _bomLines, _changeRequests);
+    /// <summary>
+    /// Metadata of a released document in <c>corpus/synthetic</c>, linked to the released revision of each part.
+    /// Call after the revision history of the parts is complete.
+    /// </summary>
+    public void Document(
+        string number, string revision, DocumentType type, string fileName, string title, params string[] partNumbers)
+    {
+        var document = new Document
+        {
+            Number = number,
+            Revision = revision,
+            Title = title,
+            Type = type,
+            State = LifecycleState.Released,
+            SourcePath = $"synthetic/{fileName}",
+            CreatedAt = Day(600 + _documents.Count),
+            ModifiedAt = Day(600 + _documents.Count),
+        };
+        foreach (var partNumber in partNumbers)
+        {
+            document.Parts.Add(_parts.Single(p => p.Number == partNumber && p.State == LifecycleState.Released));
+        }
+
+        _documents.Add(document);
+    }
+
+    public PlmSeedData Build() => new(_parts, _bomLines, _changeRequests, _documents);
 
     private Part Add(PartType type, string name, string? description, string? material, string unitOfMeasure)
     {

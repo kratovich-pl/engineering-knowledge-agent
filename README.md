@@ -124,6 +124,7 @@ Enums are stored as strings. Migrations live in `src/EngineeringKnowledgeAgent.P
 - **Standard-parts library:** ISO 4017 / 4762 screws, ISO 4032 nuts, ISO 7089 washers
 - **Revision history:** obsolete revisions behind released ones, and in-work next revisions linked to open change requests
 - **12 change requests** across all statuses, each with a short engineering rationale
+- **13 documents:** the metadata of `corpus/synthetic`, linked to the released revision of their parts
 
 About 200 parts, 150 BOM lines. Part numbers: `ASM-1xxxx` assemblies, `MFG-2xxxx` manufactured, `PUR-3xxxx` purchased.
 

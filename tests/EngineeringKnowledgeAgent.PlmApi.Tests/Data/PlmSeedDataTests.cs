@@ -104,11 +104,42 @@ public sealed class PlmSeedDataTests
         });
     }
 
+    [Fact]
+    public void Documents_MatchTheFrontMatterOfTheCorpus()
+    {
+        var folder = Path.Combine(RepositoryRoot(), "corpus", "synthetic");
+        var files = Directory.GetFiles(folder, "*.md").Select(Path.GetFileName).Order(StringComparer.Ordinal);
+
+        Assert.Equal(files, Data.Documents.Select(d => Path.GetFileName(d.SourcePath)).Order(StringComparer.Ordinal));
+        Assert.All(Data.Documents, document =>
+        {
+            var lines = File.ReadAllLines(Path.Combine(folder, Path.GetFileName(document.SourcePath)!));
+            Assert.Contains($"number: {document.Number}", lines);
+            Assert.Contains($"revision: {document.Revision}", lines);
+            Assert.Contains($"title: {document.Title}", lines);
+            Assert.Contains($"type: {document.Type}", lines);
+            Assert.Contains($"state: {document.State}", lines);
+            Assert.Contains($"parts: [{string.Join(", ", document.Parts.Select(p => p.Number))}]", lines);
+        });
+    }
+
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EngineeringKnowledgeAgent.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
+    }
+
     private static List<string> Snapshot(PlmSeedData data) =>
     [
         .. data.Parts.Select(p => $"{p.Number}|{p.Revision}|{p.Name}|{p.Type}|{p.State}|{p.Material}|{p.CreatedAt:O}|{p.ModifiedAt:O}"),
         .. data.BomLines.Select(l => $"{l.Parent.Number}/{l.Parent.Revision}|{l.FindNumber}|{l.Child.Number}/{l.Child.Revision}|{l.Quantity}"),
         .. data.ChangeRequests.Select(cr => $"{cr.Number}|{cr.Status}|{cr.CreatedAt:O}|{cr.ClosedAt:O}|{string.Join(",", cr.AffectedParts.Select(p => $"{p.Number}/{p.Revision}"))}"),
+        .. data.Documents.Select(d => $"{d.Number}|{d.Revision}|{d.SourcePath}|{d.CreatedAt:O}|{string.Join(",", d.Parts.Select(p => $"{p.Number}/{p.Revision}"))}"),
     ];
 }
 
@@ -130,6 +161,25 @@ public sealed class PlmSeederTests(SqlServerFixture sql)
         Assert.Equal(expected.Parts.Count, await db.Parts.CountAsync(Ct));
         Assert.Equal(expected.BomLines.Count, await db.BomLines.CountAsync(Ct));
         Assert.Equal(expected.ChangeRequests.Count, await db.ChangeRequests.CountAsync(Ct));
+        Assert.Equal(expected.Documents.Count, await db.Documents.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Seed_AddsDocumentsToADatabaseSeededWithoutThem()
+    {
+        await using var db = await sql.CreateMigratedContextAsync(Ct);
+        await PlmSeeder.SeedAsync(db, Ct);
+        await db.Documents.ExecuteDeleteAsync(Ct);
+        db.ChangeTracker.Clear();
+        var parts = await db.Parts.CountAsync(Ct);
+
+        await PlmSeeder.SeedAsync(db, Ct);
+        db.ChangeTracker.Clear();
+
+        var expected = PlmSeedData.Create().Documents;
+        Assert.Equal(parts, await db.Parts.CountAsync(Ct));
+        Assert.Equal(expected.Count, await db.Documents.CountAsync(Ct));
+        Assert.Equal(expected.Sum(d => d.Parts.Count), await db.Documents.SelectMany(d => d.Parts).CountAsync(Ct));
     }
 
     [Fact]
