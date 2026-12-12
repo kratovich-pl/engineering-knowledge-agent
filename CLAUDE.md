@@ -17,6 +17,7 @@ Engineering Knowledge Agent: an AI assistant for manufacturing engineers — RAG
 - `src/EngineeringKnowledgeAgent.Telemetry` — OpenTelemetry setup shared by the services
 - `src/EngineeringKnowledgeAgent.Evals` — eval runner
 - `tests/*.Tests` — xUnit v3 on Microsoft Testing Platform
+- `observability/` — configuration of the local Grafana stack
 - `docs/adr/` — architecture decision records
 
 ## Commands

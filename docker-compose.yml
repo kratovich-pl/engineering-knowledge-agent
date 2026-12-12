@@ -44,6 +44,61 @@ services:
       ollama:
         condition: service_healthy
 
+  # Local observability stack: `docker compose --profile observability up -d`.
+  # The ports are bound to localhost: Grafana needs no sign-in and OTLP accepts anything.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    container_name: eka-otel-collector
+    profiles: [observability]
+    command: ["--config=/etc/otel-collector.yaml"]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otel-collector.yaml:ro
+    ports:
+      - "127.0.0.1:${OTLP_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318"
+    depends_on: [tempo, prometheus, loki]
+
+  tempo:
+    image: grafana/tempo:3.1.2
+    container_name: eka-tempo
+    profiles: [observability]
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    container_name: eka-prometheus
+    profiles: [observability]
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--web.enable-otlp-receiver"
+    volumes:
+      - ./observability/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: eka-loki
+    profiles: [observability]
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    container_name: eka-grafana
+    profiles: [observability]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/agent.json
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [tempo, prometheus, loki]
+
 volumes:
   sqlserver-data:
   ollama-models:
