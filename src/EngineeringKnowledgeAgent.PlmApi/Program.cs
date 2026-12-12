@@ -32,6 +32,15 @@ builder.Services.AddDbContext<PlmDbContext>(options => options
 
 var app = builder.Build();
 
+// `--migrate` brings the database up to date (and seeds an empty one), then exits. Docker Compose runs it before
+// the API starts; on a developer machine `dotnet ef database update` does the same.
+if (args.Contains("--migrate"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<PlmDbContext>().Database.MigrateAsync();
+    return;
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapODataOpenApi(edmModel); // OData also serves its own $metadata at /odata/$metadata

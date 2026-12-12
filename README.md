@@ -18,10 +18,10 @@ evals, including the retrieval eval in CI. It is used from a web chat, the conso
 - **Evals**: retrieval, tool calls and citations checked in code, groundedness and correctness by an LLM judge; quality gates for CI
 - **Observability**: OpenTelemetry → Grafana: latency, tokens, cost, tool calls
 - **Local or cloud model**: runs on Ollama without any API key; Claude by configuration
+- **One command**: Docker Compose runs the whole application, with schema, seed data and ingestion on first start
 
 Not done yet:
 
-- Docker Compose for the whole application; today it runs the dependencies, and the services start with `dotnet run` ([#19](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/19))
 - Demo recording ([#20](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/20))
 - Optional: Azure Container Apps with Terraform ([#21](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/21))
 
@@ -99,7 +99,27 @@ Not used. The facts live in documents and PLM data that change and must be cited
 without retraining. Fine-tuning would be worth considering if a small local model still chose tools badly after better
 instructions and search, and there were enough reviewed examples to train on and the evals to show the gain.
 
-## Getting started
+## Run everything
+
+Needs only Docker with Compose.
+
+```bash
+cp .env.example .env   # set MSSQL_SA_PASSWORD
+docker compose --profile app --profile observability up -d --build --wait
+```
+
+Then open the chat on http://localhost:8080 and Grafana on http://localhost:3000. The first start builds the images,
+downloads the models (about 7 GB), creates and seeds the database and ingests the corpus, so it takes a while; later
+starts skip what is already there. Only the UI and Grafana are meant for the browser: the APIs have no authentication,
+and the chat API is not published at all.
+
+The Ollama container has no GPU access configured, which makes the local chat model slow. Either set `OLLAMA_URL` in
+`.env` to a native Ollama (and another `OLLAMA_PORT`, as the container still starts), or use Claude with the
+`AGENT_CHAT_*` settings there. Stop with `docker compose --profile app --profile observability down`.
+
+## Getting started (development)
+
+The services can also run on the host with `dotnet run`, with only the dependencies in Docker.
 
 **Prerequisites:** .NET 10 SDK, Docker Desktop; Node.js 24 or newer for the web UI.
 

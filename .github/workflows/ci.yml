@@ -61,6 +61,18 @@ jobs:
 
       - run: npm run build
 
+  # The images of docker-compose.yml must build; nothing is started.
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build the images
+        env:
+          MSSQL_SA_PASSWORD: unused-by-a-build
+        run: docker compose --profile app build
+
   # Deterministic and free: searches with a local embedding model, no chat model.
   eval-retrieval:
     needs: build-test
