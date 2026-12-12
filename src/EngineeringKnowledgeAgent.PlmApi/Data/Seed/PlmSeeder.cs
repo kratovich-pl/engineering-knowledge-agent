@@ -1,11 +1,12 @@
+using EngineeringKnowledgeAgent.PlmApi.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace EngineeringKnowledgeAgent.PlmApi.Data.Seed;
 
 /// <summary>
-/// Fills an empty PLM database with <see cref="PlmSeedData"/>. Does nothing if any part exists,
-/// so it is safe to run on every migration. Hooked into EF Core via UseSeeding/UseAsyncSeeding,
-/// which run after <c>dotnet ef database update</c> and <c>Database.Migrate()</c>.
+/// Fills an empty PLM database with <see cref="PlmSeedData"/>. A database that already has parts only
+/// gets the documents, if it has none. Safe to run on every migration. Hooked into EF Core via
+/// UseSeeding/UseAsyncSeeding, which run after <c>dotnet ef database update</c> and <c>Database.Migrate()</c>.
 /// </summary>
 public static class PlmSeeder
 {
@@ -13,12 +14,19 @@ public static class PlmSeeder
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        if (await context.Set<Domain.Part>().AnyAsync(cancellationToken))
+        if (!await context.Set<Part>().AnyAsync(cancellationToken))
+        {
+            AddSeedData(context);
+        }
+        else if (!await context.Set<Document>().AnyAsync(cancellationToken))
+        {
+            AddDocuments(context, await context.Set<Part>().Where(p => p.State == LifecycleState.Released).ToListAsync(cancellationToken));
+        }
+        else
         {
             return;
         }
 
-        AddSeedData(context);
         await context.SaveChangesAsync(cancellationToken);
     }
 
@@ -27,12 +35,19 @@ public static class PlmSeeder
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        if (context.Set<Domain.Part>().Any())
+        if (!context.Set<Part>().Any())
+        {
+            AddSeedData(context);
+        }
+        else if (!context.Set<Document>().Any())
+        {
+            AddDocuments(context, [.. context.Set<Part>().Where(p => p.State == LifecycleState.Released)]);
+        }
+        else
         {
             return;
         }
 
-        AddSeedData(context);
         context.SaveChanges();
     }
 
@@ -42,5 +57,23 @@ public static class PlmSeeder
         context.AddRange(data.Parts);
         context.AddRange(data.BomLines);
         context.AddRange(data.ChangeRequests);
+        context.AddRange(data.Documents);
+    }
+
+    // Links the documents to the parts already stored instead of the freshly built ones.
+    private static void AddDocuments(DbContext context, List<Part> releasedParts)
+    {
+        var stored = releasedParts.ToLookup(p => p.Number);
+        foreach (var document in PlmSeedData.Create().Documents)
+        {
+            var numbers = document.Parts.Select(p => p.Number).ToList();
+            document.Parts.Clear();
+            foreach (var part in numbers.SelectMany(n => stored[n]))
+            {
+                document.Parts.Add(part);
+            }
+
+            context.Add(document);
+        }
     }
 }

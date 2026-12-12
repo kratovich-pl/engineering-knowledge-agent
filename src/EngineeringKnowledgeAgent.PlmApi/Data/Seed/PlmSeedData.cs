@@ -4,13 +4,15 @@ namespace EngineeringKnowledgeAgent.PlmApi.Data.Seed;
 
 /// <summary>
 /// Synthetic, deterministic PLM data: a booster pump skid, a belt conveyor and a pump
-/// spare-parts kit, built from shared sub-assemblies and a standard-parts library.
+/// spare-parts kit, built from shared sub-assemblies and a standard-parts library, plus the
+/// metadata of the synthetic documents in <c>corpus/synthetic</c>.
 /// Every call returns new, untracked entity instances with identical content.
 /// </summary>
 public sealed record PlmSeedData(
     IReadOnlyList<Part> Parts,
     IReadOnlyList<BomLine> BomLines,
-    IReadOnlyList<ChangeRequest> ChangeRequests)
+    IReadOnlyList<ChangeRequest> ChangeRequests,
+    IReadOnlyList<Document> Documents)
 {
     public static PlmSeedData Create()
     {
@@ -279,6 +281,59 @@ public sealed record PlmSeedData(
             "Second source for return idler rollers",
             "Single-source risk; qualify an alternative supplier with the same dimensions.",
             ChangeRequestStatus.New, ChangeRequestPriority.Low, "t.lewandowski@example.com", 660, returnIdler, conveyor);
+
+        // ---------------------------------------------------------------- documents (front matter of corpus/synthetic)
+        b.Document(
+            "DOC-40001", "B", DocumentType.Manual, "DOC-40001-bps-2x4-iom-manual.md",
+            "Booster pump skid BPS-2x4 — Installation, operation and maintenance manual",
+            "ASM-10010", "ASM-10004", "ASM-10009", "ASM-10002");
+        b.Document(
+            "DOC-40002", "C", DocumentType.Datasheet, "DOC-40002-cpu-80-200-pump-datasheet.md",
+            "Centrifugal pump CPU-80-200 — Datasheet",
+            "ASM-10002", "ASM-10001", "MFG-20001", "MFG-20002", "MFG-20005", "PUR-30080", "PUR-30081", "PUR-30088");
+        b.Document(
+            "DOC-40003", "A", DocumentType.Procedure, "DOC-40003-mechanical-seal-replacement.md",
+            "Mechanical seal replacement — Centrifugal pump CPU-80-200",
+            "PUR-30088", "MFG-20004", "PUR-30089", "MFG-20003", "ASM-10002");
+        b.Document(
+            "DOC-40004", "A", DocumentType.Procedure, "DOC-40004-bearing-replacement-lubrication.md",
+            "Bearing replacement and lubrication — Pump CPU-80-200 and conveyor BC-500",
+            "PUR-30080", "PUR-30081", "PUR-30086", "PUR-30087", "PUR-30082", "ASM-10001", "ASM-10013", "ASM-10014");
+        b.Document(
+            "DOC-40005", "A", DocumentType.Procedure, "DOC-40005-shaft-alignment.md",
+            "Shaft alignment of pump unit CPU-80-200 / 4 kW",
+            "ASM-10004", "ASM-10003", "PUR-30093", "MFG-20010", "MFG-20011", "MFG-20012", "MFG-20013");
+        b.Document(
+            "DOC-40006", "B", DocumentType.Specification, "DOC-40006-control-cabinet-specification.md",
+            "Control cabinet BPS-2x4 — Electrical specification",
+            "ASM-10009", "ASM-10005", "ASM-10006", "ASM-10007", "ASM-10008", "MFG-20014", "PUR-30105", "PUR-30110", "PUR-30114", "PUR-30118", "PUR-30136");
+        b.Document(
+            "DOC-40007", "A", DocumentType.Specification, "DOC-40007-vfd-parameter-sets.md",
+            "Variable frequency drive parameter sets — Pump skid BPS-2x4 and conveyor BC-500",
+            "PUR-30114", "PUR-30115", "PUR-30094", "PUR-30095", "ASM-10006", "ASM-10016");
+        b.Document(
+            "DOC-40008", "B", DocumentType.Manual, "DOC-40008-bc-500-conveyor-manual.md",
+            "Belt conveyor BC-500 — Installation, operation and maintenance manual",
+            "ASM-10017", "ASM-10012", "ASM-10013", "ASM-10014", "ASM-10015", "ASM-10016", "PUR-30096", "PUR-30097", "PUR-30098", "PUR-30099");
+        b.Document(
+            "DOC-40009", "A", DocumentType.Procedure, "DOC-40009-belt-tracking-tensioning.md",
+            "Belt tracking and tensioning — Belt conveyor BC-500",
+            "ASM-10017", "ASM-10014", "PUR-30096", "PUR-30097", "PUR-30098", "PUR-30087");
+        b.Document(
+            "DOC-40010", "A", DocumentType.TestReport, "DOC-40010-bps-2x4-fat-report.md",
+            "Factory acceptance test report — Booster pump skid BPS-2x4, serial 24-0117",
+            "ASM-10010", "ASM-10004", "ASM-10002", "ASM-10009");
+        b.Document(
+            "DOC-40011", "A", DocumentType.Specification, "DOC-40011-tightening-torques.md",
+            "Tightening torques for standard fasteners");
+        b.Document(
+            "DOC-40012", "A", DocumentType.Procedure, "DOC-40012-lockout-tagout-procedure.md",
+            "Lockout/tagout procedure — Booster pump skid BPS-2x4 and belt conveyor BC-500",
+            "ASM-10010", "ASM-10009", "ASM-10017", "ASM-10016", "PUR-30105", "PUR-30111", "PUR-30101", "PUR-30123", "PUR-30114", "PUR-30115");
+        b.Document(
+            "DOC-40013", "A", DocumentType.TestReport, "DOC-40013-pump-shaft-failure-analysis.md",
+            "Failure analysis — Pump shaft fatigue at the coupling end, CPU-80-200",
+            "MFG-20002", "ASM-10001", "ASM-10002", "ASM-10003", "PUR-30091");
 
         return b.Build();
     }
