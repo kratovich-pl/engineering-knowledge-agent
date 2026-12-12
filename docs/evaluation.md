@@ -71,6 +71,8 @@ measured. The chat applications use the same agent, so the same question is expe
 - 100 % means the dataset no longer separates strong models. Harder cases are needed for that.
 - One run per configuration, and answers vary between runs. One case is about 2 points.
 - The judge's verdicts were not systematically checked against human grading.
+- Both runs were made on a developer machine. In CI only the retrieval eval has run; the workflow for the agent
+  ([`evals.yml`](../.github/workflows/evals.yml)) has not run yet.
 
 ## Decision
 

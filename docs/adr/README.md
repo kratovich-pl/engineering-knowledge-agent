@@ -5,3 +5,4 @@ Short records of decisions that shape the system: the context, the options consi
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-vector-store-and-embedding-model.md) | Vector store and embedding model | Accepted |
+| [0002](0002-chat-model.md) | Chat model | Accepted |

@@ -27,6 +27,9 @@ other case a call to it is a failure. The order of `affectedParts` does not matt
 `answerCorrectness`) or `maxErrors`. A metric without a property is not checked; one with a property that the run did
 not measure fails.
 
+The retrieval gate runs on every PR and on `main`, but it is not a required check, so it does not block a merge. The
+agent gate runs on request and has not run yet: the repository secret `ANTHROPIC_API_KEY` is not set.
+
 The thresholds sit below the results in [`docs/evaluation.md`](../docs/evaluation.md):
 
 - **Retrieval** is 84 % (21 of 25 cases) and does not depend on a chat model. The minimum of 80 % allows one more miss.
