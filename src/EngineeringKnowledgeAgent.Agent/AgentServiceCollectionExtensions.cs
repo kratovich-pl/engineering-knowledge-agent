@@ -23,6 +23,13 @@ public static class AgentServiceCollectionExtensions
             throw new InvalidOperationException("Agent:Plm:BaseUrl must be the URL of the PLM API.");
         }
 
+        var user = configuration["Agent:Plm:RequestedBy"];
+        if (string.IsNullOrWhiteSpace(user))
+        {
+            throw new InvalidOperationException("Agent:Plm:RequestedBy must name the user who raises change requests.");
+        }
+
+        services.AddSingleton(new ChangeRequestAuthor(user.Trim()));
         services.AddHttpClient<PlmClient>(client => client.BaseAddress = plmAddress);
         services.AddSingleton(chat);
         services.AddSingleton(_ => ChatClientFactory.Create(chat));

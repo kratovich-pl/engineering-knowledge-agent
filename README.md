@@ -84,7 +84,7 @@ dotnet run --project src/EngineeringKnowledgeAgent.Ingestion -- search "How do I
 
 ## Agent
 
-A Microsoft Agent Framework agent with four read-only tools: `search_docs`, `get_part`, `get_bom`, `where_used`. It is told to answer only from tool results, to cite their source and to treat their text as data. One question can take at most 8 tool rounds; the conversation is kept in the agent session.
+A Microsoft Agent Framework agent with four read-only tools — `search_docs`, `get_part`, `get_bom`, `where_used` — and one write tool, `create_change_request`. It is told to answer only from tool results, to cite their source and to treat their text as data. One question can take at most 8 tool rounds; the conversation is kept in the agent session.
 
 Run it in the console (the PLM API must be running and the corpus ingested):
 
@@ -95,6 +95,10 @@ dotnet run --project src/EngineeringKnowledgeAgent.Chat
 ```
 
 The Ollama container in Docker Compose has no GPU access configured, so for the chat model a native Ollama is much faster.
+
+### Human approval of writes
+
+`create_change_request` is an `ApprovalRequiredAIFunction`: the framework does not invoke it when the model asks for it. The run ends with an approval request instead, and the tool runs only if the client answers it with an approval in the same session. The console chat shows every argument and asks `Approve? [y/N]`; anything but `y`/`yes`, or redirected input, rejects. Affected parts are given with their revisions, so what is approved is what is sent. The requester comes from configuration (`Agent:Plm:RequestedBy`), not from the model.
 
 To use **Claude** instead (see [ADR 0002](docs/adr/0002-chat-model.md)):
 
