@@ -77,5 +77,32 @@ public sealed class AgentToolsTests(SeededPlmApi api) : IDisposable
             ["DOC-1 rev A, Safety", "public/pumps.pdf, pages 10-11"],
             result.GetProperty("passages").EnumerateArray().Select(p => p.GetProperty("source").GetString()));
         Assert.Equal(["PUR-30088"], _harness.Store.LastFilter!.PartNumbers);
+        Assert.False(result.TryGetProperty("note", out _));
+    }
+
+    [Theory]
+    [InlineData("CPU-80-200")]
+    [InlineData("BC-500")]
+    [InlineData("BPS-2x4")]
+    [InlineData("PUR-3008")]
+    public async Task Search_docs_ignores_a_value_that_is_not_a_part_number(string value)
+    {
+        var result = await _harness.InvokeAsync(AgentTools.SearchDocs, ("query", "safety"), ("partNumber", value));
+
+        Assert.Empty(_harness.Store.LastFilter!.PartNumbers);
+        Assert.NotEmpty(result.GetProperty("passages").EnumerateArray());
+        Assert.Contains("ignored", result.GetProperty("note").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Search_docs_searches_all_documents_when_no_document_lists_the_part()
+    {
+        _harness.Store.PartsWithoutDocuments.Add("PUR-99999");
+
+        var result = await _harness.InvokeAsync(AgentTools.SearchDocs, ("query", "safety"), ("partNumber", " pur-99999 "));
+
+        Assert.Empty(_harness.Store.LastFilter!.PartNumbers);
+        Assert.NotEmpty(result.GetProperty("passages").EnumerateArray());
+        Assert.Contains("PUR-99999", result.GetProperty("note").GetString(), StringComparison.Ordinal);
     }
 }

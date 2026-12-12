@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using EngineeringKnowledgeAgent.Agent.Plm;
 using EngineeringKnowledgeAgent.Rag.Search;
 using Microsoft.Extensions.AI;
@@ -12,7 +13,7 @@ namespace EngineeringKnowledgeAgent.Agent.Tools;
 /// a human has approved the call (see <see cref="ToolApproval"/>). Failures are returned as <c>error</c> results
 /// rather than thrown, so the model can correct its arguments or tell the user what is unavailable.
 /// </summary>
-public sealed class AgentTools(IServiceScopeFactory scopes, ChangeRequestAuthor author)
+public sealed partial class AgentTools(IServiceScopeFactory scopes, ChangeRequestAuthor author)
 {
     public const string SearchDocs = "search_docs";
     public const string GetPart = "get_part";
@@ -36,8 +37,9 @@ public sealed class AgentTools(IServiceScopeFactory scopes, ChangeRequestAuthor 
         + "Returns text passages, each with the source to cite.")]
     private async Task<object> SearchDocsAsync(
         [Description("What to look for, as a full question or phrase in English.")] string query,
-        [Description("Optional part number, for example PUR-30088, to search only documents about that part. "
-            + "Omit it for general engineering questions.")] string? partNumber = null,
+        [Description("Optional PLM part number: ASM-, MFG- or PUR- followed by 5 digits, for example PUR-30088. "
+            + "Searches only documents about that part. A product or model name is not a part number: put it in "
+            + "the query and omit this. Also omit it for general engineering questions.")] string? partNumber = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
@@ -48,10 +50,27 @@ public sealed class AgentTools(IServiceScopeFactory scopes, ChangeRequestAuthor 
         var scope = scopes.CreateAsyncScope();
         await using (scope.ConfigureAwait(false))
         {
-            var filter = new SearchFilter { PartNumbers = string.IsNullOrWhiteSpace(partNumber) ? [] : [partNumber.Trim()] };
-            var results = await scope.ServiceProvider.GetRequiredService<DocumentSearch>()
-                .SearchAsync(query, filter, cancellationToken: cancellationToken).ConfigureAwait(false);
-            return new { passages = results.Select(r => new { source = Source(r.Citation), text = r.Content }).ToList() };
+            var search = scope.ServiceProvider.GetRequiredService<DocumentSearch>();
+
+            // A filter that matches nothing would read as "not found", so a bad one is dropped and the model is told.
+            string? note = null;
+            var part = string.IsNullOrWhiteSpace(partNumber) ? null : partNumber.Trim().ToUpperInvariant();
+            if (part is not null && !PartNumber().IsMatch(part))
+            {
+                note = $"'{partNumber}' is not a part number, so the partNumber filter was ignored and all documents were searched.";
+                part = null;
+            }
+
+            var filter = new SearchFilter { PartNumbers = part is null ? [] : [part] };
+            var results = await search.SearchAsync(query, filter, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (results.Count == 0 && part is not null)
+            {
+                note = $"No document lists part {part}. These passages are from all documents and may be about other parts.";
+                results = await search.SearchAsync(query, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+
+            var passages = results.Select(r => new { source = Source(r.Citation), text = r.Content }).ToList();
+            return note is null ? new { passages } : new { note, passages };
         }
     }
 
@@ -249,6 +268,9 @@ public sealed class AgentTools(IServiceScopeFactory scopes, ChangeRequestAuthor 
             }
         }
     }
+
+    [GeneratedRegex("^(ASM|MFG|PUR)-[0-9]{5}$")]
+    private static partial Regex PartNumber();
 
     private static object Error(string message) => new { error = message };
 
