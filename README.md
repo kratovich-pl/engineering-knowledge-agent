@@ -22,7 +22,19 @@ _TBD — diagram._
 
 ## Eval results
 
-_TBD._
+47 cases, judge `claude-sonnet-5-5` for both agents, one run each on 2026-12-12:
+
+| Metric | `qwen3.5:9b` (local, default) | `claude-sonnet-5-5` |
+|---|---|---|
+| Answer correctness | 78.7 % | 100 % |
+| Groundedness | 95.7 % | 100 % |
+| Tool-call correctness | 91.5 % | 100 % |
+| Citations of a returned source | 100 % | 100 % |
+| Latency per case, mean / p95 | 4.7 / 9.2 s | 3.9 / 6.5 s |
+| Agent cost for the run | $0 | about $0.74 |
+
+Retrieval recall@5 is 84 % in both, as it does not depend on the chat model. The Claude agent is graded by its own
+model, so its scores may be favourable. [Evaluation results](docs/evaluation.md) has the failure analysis and limits.
 
 ## Design decisions & trade-offs
 

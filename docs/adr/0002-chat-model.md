@@ -26,7 +26,7 @@ Default to **`qwen3.5:9b` through Ollama**; **Claude** is selected by configurat
 
 ## Trade-offs
 
-- A 9B model is expected to choose tools and follow the citation rules less reliably than Claude. A first manual check (nine questions) picked suitable tools; the evals (#15) will measure it and can compare providers.
+- A 9B model chooses tools and answers completely less reliably than Claude. The [evals](../evaluation.md) measured 78.7 % correct answers for `qwen3.5:9b` against 100 % for `claude-sonnet-5-5` (2026-12-12).
 - A long conversation can still exceed the local context window. There is no history trimming yet.
-- The Claude path is covered by tests of the configuration and was run against a local stub of the API, **not yet against the real API**.
+- The Claude path is covered by tests of the configuration; against the real API it has been exercised by one eval run with `claude-sonnet-5-5` (2026-12-12).
 - Server-side refusal fallbacks of the Claude API are not enabled.
