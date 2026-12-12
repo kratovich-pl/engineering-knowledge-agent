@@ -7,6 +7,7 @@
     <Project Path="src/EngineeringKnowledgeAgent.Ingestion/EngineeringKnowledgeAgent.Ingestion.csproj" />
     <Project Path="src/EngineeringKnowledgeAgent.PlmApi/EngineeringKnowledgeAgent.PlmApi.csproj" />
     <Project Path="src/EngineeringKnowledgeAgent.Rag/EngineeringKnowledgeAgent.Rag.csproj" />
+    <Project Path="src/EngineeringKnowledgeAgent.Telemetry/EngineeringKnowledgeAgent.Telemetry.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/EngineeringKnowledgeAgent.Agent.Tests/EngineeringKnowledgeAgent.Agent.Tests.csproj" />

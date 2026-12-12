@@ -2,11 +2,14 @@ using System.Text;
 using EngineeringKnowledgeAgent.Agent;
 using EngineeringKnowledgeAgent.Agent.Tools;
 using EngineeringKnowledgeAgent.Rag;
+using EngineeringKnowledgeAgent.Telemetry;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 
 // Console chat with the agent. Usage: [question]...  (several questions form one conversation)
 Console.OutputEncoding = Encoding.UTF8;
@@ -21,10 +24,15 @@ if (string.IsNullOrEmpty(connectionString))
     return 1;
 }
 
+builder.AddTelemetry("eka-chat");
 builder.Services.AddRag(builder.Configuration, connectionString);
 builder.Services.AddEngineeringAgent(builder.Configuration);
 
 using var host = builder.Build();
+
+// The host is never started, so the providers are created here; disposing the host flushes them.
+_ = host.Services.GetService<TracerProvider>();
+_ = host.Services.GetService<MeterProvider>();
 var agent = host.Services.GetRequiredService<AIAgent>();
 var session = await agent.CreateSessionAsync();
 

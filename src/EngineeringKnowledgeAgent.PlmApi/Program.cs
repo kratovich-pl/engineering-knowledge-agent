@@ -1,12 +1,16 @@
 using EngineeringKnowledgeAgent.PlmApi.Data;
 using EngineeringKnowledgeAgent.PlmApi.Data.Seed;
 using EngineeringKnowledgeAgent.PlmApi.OData;
+using EngineeringKnowledgeAgent.Telemetry;
 using Microsoft.AspNetCore.OData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OData.UriParser;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddTelemetry("eka-plm-api", tracing => tracing.AddAspNetCoreInstrumentation(
+    options => options.Filter = context => context.Request.Path != "/health"));
 builder.Services.AddHealthChecks();
 builder.Services.AddSingleton(TimeProvider.System);
 

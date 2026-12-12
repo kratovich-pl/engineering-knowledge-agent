@@ -5,7 +5,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../EngineeringKnowledgeAgent.Agent/EngineeringKnowledgeAgent.Agent.csproj" />
+    <ProjectReference Include="../EngineeringKnowledgeAgent.Telemetry/EngineeringKnowledgeAgent.Telemetry.csproj" />
   </ItemGroup>
 
 </Project>
