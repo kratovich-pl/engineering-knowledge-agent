@@ -17,13 +17,16 @@ Engineering Knowledge Agent: an AI assistant for manufacturing engineers — RAG
 - `src/EngineeringKnowledgeAgent.Telemetry` — OpenTelemetry setup shared by the services
 - `src/EngineeringKnowledgeAgent.Evals` — eval runner
 - `tests/*.Tests` — xUnit v3 on Microsoft Testing Platform
+- `evals/` — golden dataset and quality gate thresholds
+- `corpus/` — public and synthetic documents for RAG
 - `observability/` — configuration of the local Grafana stack
 - `docs/adr/` — architecture decision records
+- `docs/evaluation.md`, `docs/data-sources.md` — eval results; origin and licence of the data
 
 ## Commands
 
 ```bash
-docker compose up -d --wait   # SQL Server (needs .env, see .env.example)
+docker compose up -d --wait   # SQL Server and Ollama (needs .env, see .env.example)
 dotnet build
 dotnet test
 ```
@@ -53,4 +56,4 @@ dotnet test
 - `main` is protected: every change goes through a PR; squash merge only.
 - One issue per branch: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<slug>`.
 - PR description starts with `Closes #<issue>` when it completes an issue, and explains notable decisions.
-- A PR merges automatically once the `build-test` check (restore, build, tests) passes and the `ai-review` check finds no open findings; resolve review threads after fixing them. Auto-merge runs with the `AUTOMERGE_TOKEN` secret (fine-grained PAT, renew before it expires).
+- A PR merges automatically once the `build-test` check (restore, build, tests) passes and the `ai-review` check finds no open findings; resolve review threads after fixing them. The `eval-retrieval` job is not a required check: look at its result, as auto-merge does not wait for it. Auto-merge runs with the `AUTOMERGE_TOKEN` secret (fine-grained PAT, renew before it expires).

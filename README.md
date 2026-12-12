@@ -3,22 +3,45 @@
 An AI assistant for manufacturing engineers, built on **.NET 10** and **Microsoft Agent Framework**.
 It answers questions over technical documentation (RAG with source citations) and works with product data — parts, BOMs, where-used and change requests — through a PLM-style OData API.
 
-> 🚧 Work in progress. See the [project board](https://github.com/users/kratovich-pl/projects/2) for the current status.
+The backend works end to end: ingestion, search, the agent with human approval of writes, the chat API, telemetry and
+evals, including the retrieval eval in CI. It is used from the console or over HTTP; the web UI is not built yet. See the
+[project board](https://github.com/users/kratovich-pl/projects/2).
 
-## Features (planned)
+## Features
 
-- **RAG pipeline** — PDF/Markdown ingestion → chunking → embeddings → vector search with citations
-- **Tool-calling agent** (Microsoft Agent Framework) — `search_docs`, `get_part`, `get_bom`, `where_used`, `create_change_request`
-- **Mock PLM API** — ASP.NET Core + SQL Server, OData endpoints, synthetic data
-- **Human-in-the-loop** — write operations require explicit human approval
-- **Evals** — retrieval hit rate, groundedness (LLM-as-judge), tool-call correctness; run in CI as a quality gate
-- **Observability** — OpenTelemetry → Grafana: latency, tokens, tool calls
-- **Mini UI** — React/TypeScript chat with streaming and source links
-- **Deployment** — Docker Compose, GitHub Actions; optional Azure Container Apps via Terraform
+- **RAG pipeline**: PDF/Markdown ingestion → chunking → embeddings → vector search in SQL Server 2025, with citations
+- **Tool-calling agent** (Microsoft Agent Framework): `search_docs`, `get_part`, `get_bom`, `where_used`, `create_change_request`
+- **Mock PLM API**: ASP.NET Core + SQL Server, OData endpoints, synthetic data
+- **Human-in-the-loop**: write operations require explicit human approval
+- **Chat API**: streaming answers, tool calls, citations and approval requests as server-sent events
+- **Evals**: retrieval, tool calls and citations checked in code, groundedness and correctness by an LLM judge; quality gates for CI
+- **Observability**: OpenTelemetry → Grafana: latency, tokens, cost, tool calls
+- **Local or cloud model**: runs on Ollama without any API key; Claude by configuration
+
+Not done yet:
+
+- React/TypeScript chat UI ([#18](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/18))
+- Docker Compose for the whole application; today it runs the dependencies, and the services start with `dotnet run` ([#19](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/19))
+- Demo recording ([#20](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/20))
+- Optional: Azure Container Apps with Terraform ([#21](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/21))
 
 ## Architecture
 
-_TBD — diagram._
+```mermaid
+flowchart LR
+    user([Engineer]) --> chat[Console chat]
+    client([HTTP client]) --> api[Chat API, SSE]
+    chat --> agent[Agent<br/>Microsoft Agent Framework]
+    api --> agent
+    agent --> model[Chat model<br/>Ollama or Claude]
+    agent -- search_docs --> rag[Retrieval]
+    agent -- "PLM tools (writes need approval)" --> plm[PLM API, OData]
+    ingest[Ingestion CLI] --> rag
+    corpus[(Documents<br/>PDF, Markdown)] --> ingest
+    rag --> embed[Embedding model<br/>Ollama]
+    rag --> sql[(SQL Server 2025<br/>vectors and PLM data)]
+    plm --> sql
+```
 
 ## Eval results
 
@@ -34,16 +57,46 @@ _TBD — diagram._
 | Agent cost for the run | $0 | about $0.74 |
 
 Retrieval recall@5 is 84 % in both, as it does not depend on the chat model. The Claude agent is graded by its own
-model, so its scores may be favourable. [Evaluation results](docs/evaluation.md) has the failure analysis and limits.
+model, so its scores may be favourable. These runs were made on a developer machine. [Evaluation results](docs/evaluation.md) has the failure analysis and limits.
 
 ## Design decisions & trade-offs
 
 Decisions are recorded as [architecture decision records](docs/adr/):
 
-- [ADR 0001 — Vector store and embedding model](docs/adr/0001-vector-store-and-embedding-model.md): SQL Server 2025 `VECTOR` with exact search instead of a separate vector database; a local embedding model through Ollama so the project runs without any API key; estimated cost per question.
+- [ADR 0001 — Vector store and embedding model](docs/adr/0001-vector-store-and-embedding-model.md): SQL Server 2025 `VECTOR` with exact search instead of a separate vector database; a local embedding model through Ollama so the project runs without any API key; estimated cost per question (in the eval run, `claude-sonnet-5-5` cost about $0.016 per question).
 - [ADR 0002 — Chat model](docs/adr/0002-chat-model.md): a local model by default, Claude by configuration.
 
-_TBD — chunking strategy, agent vs. fixed pipeline, guardrails, when fine-tuning would be justified._
+### Chunking by document structure
+
+Manuals and handbooks are organised in sections, and an answer has to cite where it comes from. So a chunk never crosses
+a top-level section and is made of whole paragraphs, which keeps the citation (section and pages) accurate. Size and
+overlap are settings; see [Ingestion](#ingestion). Other chunking strategies have not been compared by the evals.
+
+### An agent, not a fixed pipeline
+
+A fixed retrieve-then-answer pipeline covers questions about documents only. Here a question may need the PLM data, the
+documents or both (from a change request to the procedures for its affected parts), so the model chooses the tools and
+can search again with its own query. In the eval run, the question used as a search query missed the expected passage
+in 4 of 25 cases with sources, and Claude still answered those correctly. The price is that the path varies between
+runs and the local model sometimes stops searching too early, so tool calls are part of the evals.
+
+### Guardrails
+
+| Risk | Guardrail |
+|---|---|
+| Unwanted writes | One write tool, which the framework runs only after a human [approves](#human-approval-of-writes) the exact arguments |
+| Runaway tool loop | At most 8 tool rounds per question |
+| Large tool results | The PLM API returns at most 100 entities per page; search returns at most 20 passages |
+| Made-up facts and citations | The instructions require tool results and their sources; the evals check both, nothing checks them at run time |
+| Prompt injection in documents | The instructions treat tool text as data. This is not a guarantee, which is why writes need approval |
+
+There is no authentication: the services are meant to run on localhost.
+
+### Fine-tuning
+
+Not used. The facts live in documents and PLM data that change and must be cited, which retrieval and tools handle
+without retraining. Fine-tuning would be worth considering if a small local model still chose tools badly after better
+instructions and search, and there were enough reviewed examples to train on and the evals to show the gain.
 
 ## Getting started
 
@@ -86,7 +139,7 @@ dotnet run --project src/EngineeringKnowledgeAgent.Ingestion -- corpus
 - **Exact vector search** (cosine) in SQL Server, 5 passages by default and at most 20.
 - **Filters:** part numbers (any of them), document number and document type, as ordinary SQL conditions. The handbooks list no parts, so a part filter returns product documents only.
 - **Citations:** every passage carries the document (path, title, number, revision), section, page range and chunk id.
-- Hybrid keyword search and re-ranking are not included; the retrieval eval will show whether they are needed.
+- Hybrid keyword search and re-ranking are not included. Recall@5 is 84 % ([evaluation](docs/evaluation.md)); they are the next thing to try.
 
 Try it from the command line:
 
@@ -280,8 +333,9 @@ of the checks. CI uses two gates, described in [`evals/README.md`](evals/README.
 | Retrieval, in [`ci.yml`](.github/workflows/ci.yml) after build and tests | every PR and `main` | free, no secrets | `evals/gate-retrieval.json` |
 | Agent and judge with Claude, in [`evals.yml`](.github/workflows/evals.yml) | by hand, or the `run-evals` label on a PR | about $1 | `evals/gate-agent.json` |
 
-The second needs the repository secret `ANTHROPIC_API_KEY`. Both publish the report as the job summary and as an
-artifact.
+Both publish the report as the job summary and as an artifact. The retrieval job takes 11–16 minutes, mostly ingesting
+the corpus. It is not a required check on `main`, so a PR can merge before it finishes. The second needs the repository
+secret `ANTHROPIC_API_KEY`; the secret is not set yet, and this workflow has not run.
 
 ## Repository layout
 
@@ -294,15 +348,19 @@ src/
   EngineeringKnowledgeAgent.Chat     console chat with the agent
   EngineeringKnowledgeAgent.Api      chat API with server-sent events
   EngineeringKnowledgeAgent.Telemetry  OpenTelemetry setup shared by the services
-  EngineeringKnowledgeAgent.Evals    eval runner (CI quality gate)
+  EngineeringKnowledgeAgent.Evals    eval runner and quality gates
 tests/
   EngineeringKnowledgeAgent.*.Tests  xUnit v3 on Microsoft Testing Platform
 evals/                               golden dataset: reference questions with expected sources and tool calls
 corpus/
   public/                            public-domain DOE handbooks (PDF)
   synthetic/                         synthetic product documents (Markdown, linked to part numbers)
+observability/                       configuration of the local Grafana stack
 docs/
+  adr/                               architecture decision records
+  evaluation.md                      eval results and failure analysis
   data-sources.md                    origin and licence of every document
+.github/workflows/                   CI, evals and automated PR review
 ```
 
 ## Data
