@@ -4,7 +4,7 @@ An AI assistant for manufacturing engineers, built on **.NET 10** and **Microsof
 It answers questions over technical documentation (RAG with source citations) and works with product data — parts, BOMs, where-used and change requests — through a PLM-style OData API.
 
 The backend works end to end: ingestion, search, the agent with human approval of writes, the chat API, telemetry and
-evals, including the retrieval eval in CI. It is used from the console or over HTTP; the web UI is not built yet. See the
+evals, including the retrieval eval in CI. It is used from a web chat, the console or over HTTP. See the
 [project board](https://github.com/users/kratovich-pl/projects/2).
 
 ## Features
@@ -13,6 +13,7 @@ evals, including the retrieval eval in CI. It is used from the console or over H
 - **Tool-calling agent** (Microsoft Agent Framework): `search_docs`, `get_part`, `get_bom`, `where_used`, `create_change_request`
 - **Mock PLM API**: ASP.NET Core + SQL Server, OData endpoints, synthetic data
 - **Human-in-the-loop**: write operations require explicit human approval
+- **Web UI**: React/TypeScript chat with streaming, clickable citations, tool calls and approve/reject buttons
 - **Chat API**: streaming answers, tool calls, citations and approval requests as server-sent events
 - **Evals**: retrieval, tool calls and citations checked in code, groundedness and correctness by an LLM judge; quality gates for CI
 - **Observability**: OpenTelemetry → Grafana: latency, tokens, cost, tool calls
@@ -20,7 +21,6 @@ evals, including the retrieval eval in CI. It is used from the console or over H
 
 Not done yet:
 
-- React/TypeScript chat UI ([#18](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/18))
 - Docker Compose for the whole application; today it runs the dependencies, and the services start with `dotnet run` ([#19](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/19))
 - Demo recording ([#20](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/20))
 - Optional: Azure Container Apps with Terraform ([#21](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/21))
@@ -30,7 +30,8 @@ Not done yet:
 ```mermaid
 flowchart LR
     user([Engineer]) --> chat[Console chat]
-    client([HTTP client]) --> api[Chat API, SSE]
+    user --> web[Web UI<br/>React]
+    web --> api[Chat API, SSE]
     chat --> agent[Agent<br/>Microsoft Agent Framework]
     api --> agent
     agent --> model[Chat model<br/>Ollama or Claude]
@@ -100,7 +101,7 @@ instructions and search, and there were enough reviewed examples to train on and
 
 ## Getting started
 
-**Prerequisites:** .NET 10 SDK, Docker Desktop.
+**Prerequisites:** .NET 10 SDK, Docker Desktop; Node.js 24 or newer for the web UI.
 
 If Ollama already runs natively on port 11434, either start only the database (`docker compose up -d --wait sqlserver`) and run `ollama pull qwen3-embedding:0.6b`, or set another `OLLAMA_PORT` in `.env` and point `Rag__Embeddings__Endpoint` at it.
 
@@ -207,6 +208,26 @@ Both streams are server-sent events with JSON data:
 - If a run fails after an approval, the conversation is dropped, so the approval cannot be used again. Check the PLM system before retrying.
 - Conversations live in memory (at most 100; a restart forgets them).
 - There is **no authentication**: whoever reaches the API can approve writes. Keep it on localhost; there is no CORS, so a UI in development goes through a proxy.
+
+## Web UI
+
+A React chat over the chat API, in [`ui/`](ui/). Start the PLM API and the chat API, then:
+
+```bash
+cd ui
+npm ci
+npm run dev   # http://localhost:5173
+```
+
+- The answer streams in; each tool call is shown with its arguments and outcome.
+- A citation of a source that a tool returned is a button that opens the passage. A citation of anything else stays
+  plain text.
+- A write waits under the conversation with all its arguments until you choose **Approve** or **Reject**.
+- Answers are rendered as Markdown without images or links, so text copied from a document cannot make the browser
+  call an outside address.
+
+The development server listens on localhost and proxies `/api` to http://localhost:5233 (`CHAT_API_URL` changes
+that). `npm run lint`, `npm test` and `npm run build` are what CI runs.
 
 ## Observability
 
@@ -349,6 +370,7 @@ src/
   EngineeringKnowledgeAgent.Api      chat API with server-sent events
   EngineeringKnowledgeAgent.Telemetry  OpenTelemetry setup shared by the services
   EngineeringKnowledgeAgent.Evals    eval runner and quality gates
+ui/                                  React/TypeScript chat (Vite)
 tests/
   EngineeringKnowledgeAgent.*.Tests  xUnit v3 on Microsoft Testing Platform
 evals/                               golden dataset: reference questions with expected sources and tool calls

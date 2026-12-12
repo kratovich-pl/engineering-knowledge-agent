@@ -1,8 +1,9 @@
 name: CI
 
-# Build and test, then the retrieval evals, on every PR and on main. Integration
+# Build and test, then the retrieval evals, on every PR and on main; the web UI
+# is linted, tested and built in its own job. Integration
 # tests start their own SQL Server container through Testcontainers (same image as
-# docker-compose.yml). Neither job needs secrets. The evals of the agent cost
+# docker-compose.yml). No job needs secrets. The evals of the agent cost
 # money and have their own workflow, evals.yml.
 
 on:
@@ -36,6 +37,29 @@ jobs:
 
       - name: Test
         run: dotnet test --no-build --configuration Release
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - run: npm test
+
+      - run: npm run build
 
   # Deterministic and free: searches with a local embedding model, no chat model.
   eval-retrieval:
