@@ -1,0 +1,10 @@
+# Nothing secret and nothing built on the host goes into an image.
+**/.env
+**/.env.*
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/TestResults/
+.git/
+eval-results/

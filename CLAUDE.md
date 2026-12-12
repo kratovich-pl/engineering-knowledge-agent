@@ -28,6 +28,7 @@ Engineering Knowledge Agent: an AI assistant for manufacturing engineers — RAG
 
 ```bash
 docker compose up -d --wait   # SQL Server and Ollama (needs .env, see .env.example)
+docker compose --profile app up -d --build --wait   # the whole application, UI on http://localhost:8080
 dotnet build
 dotnet test
 cd ui && npm ci && npm run lint && npm test && npm run build
@@ -58,4 +59,4 @@ cd ui && npm ci && npm run lint && npm test && npm run build
 - `main` is protected: every change goes through a PR; squash merge only.
 - One issue per branch: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `chore/<slug>`.
 - PR description starts with `Closes #<issue>` when it completes an issue, and explains notable decisions.
-- A PR merges automatically once the `build-test` check (restore, build, tests) passes and the `ai-review` check finds no open findings; resolve review threads after fixing them. The `eval-retrieval` and `ui` jobs are not required checks: look at their results, as auto-merge does not wait for them. Auto-merge runs with the `AUTOMERGE_TOKEN` secret (fine-grained PAT, renew before it expires).
+- A PR merges automatically once the `build-test` check (restore, build, tests) passes and the `ai-review` check finds no open findings; resolve review threads after fixing them. The `eval-retrieval`, `ui` and `images` jobs are not required checks: look at their results, as auto-merge does not wait for them. Auto-merge runs with the `AUTOMERGE_TOKEN` secret (fine-grained PAT, renew before it expires).

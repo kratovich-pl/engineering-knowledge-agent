@@ -1,5 +1,31 @@
 name: eka
 
+# `docker compose up` starts only SQL Server and Ollama, for development with `dotnet run`.
+# The whole application: `docker compose --profile app --profile observability up -d --build --wait`.
+
+# Settings shared by the application services.
+x-database: &database "Server=sqlserver,1433;Database=Plm;User Id=sa;Password='${MSSQL_SA_PASSWORD}';TrustServerCertificate=True"
+
+x-app: &app
+  profiles: [app]
+  restart: unless-stopped
+
+x-telemetry: &telemetry
+  # Without the observability profile there is no collector, and the data is dropped.
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_METRIC_EXPORT_INTERVAL: "5000"
+
+x-embeddings: &embeddings
+  ConnectionStrings__Rag: *database
+  Rag__Embeddings__Endpoint: ${OLLAMA_URL:-http://ollama:11434}
+  Rag__Embeddings__Model: ${Rag__Embeddings__Model:-qwen3-embedding:0.6b}
+
+x-health: &health
+  test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health"]
+  interval: 10s
+  timeout: 5s
+  retries: 12
+
 services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2025-latest
@@ -36,12 +62,106 @@ services:
   # One-off step: `docker compose run --rm ollama-pull` downloads the model into the volume.
   ollama-pull:
     image: ollama/ollama:0.40.21
-    profiles: [init]
+    profiles: [init, app]
     environment:
-      OLLAMA_HOST: ollama:11434
+      OLLAMA_HOST: ${OLLAMA_URL:-http://ollama:11434}
     entrypoint: ["ollama", "pull", "${Rag__Embeddings__Model:-qwen3-embedding:0.6b}"]
     depends_on:
       ollama:
+        condition: service_healthy
+
+  # The chat model, about 6.6 GB; skipped when Claude answers.
+  ollama-pull-chat:
+    image: ollama/ollama:0.40.21
+    profiles: [app]
+    environment:
+      OLLAMA_HOST: ${OLLAMA_URL:-http://ollama:11434}
+      PROVIDER: ${AGENT_CHAT_PROVIDER:-Ollama}
+      MODEL: ${AGENT_CHAT_MODEL:-qwen3.5:9b}
+    entrypoint: ["/bin/sh", "-c", 'if [ "$$PROVIDER" = Ollama ]; then ollama pull "$$MODEL"; fi']
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  # One-off step: creates the PLM schema and seeds an empty database.
+  plm-migrate:
+    profiles: [app]
+    build: &plm-build
+      context: .
+      args: { PROJECT: PlmApi }
+    image: eka-plm-api
+    command: ["--migrate"]
+    environment:
+      ConnectionStrings__Plm: *database
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+
+  # One-off step: ingests the corpus. Unchanged files are skipped on the next start.
+  ingest:
+    profiles: [app]
+    build:
+      context: .
+      args: { PROJECT: Ingestion }
+    image: eka-ingestion
+    command: ["/corpus"]
+    environment: *embeddings
+    volumes:
+      - ./corpus:/corpus:ro
+    depends_on:
+      plm-migrate:
+        condition: service_completed_successfully
+      ollama-pull:
+        condition: service_completed_successfully
+
+  plm-api:
+    <<: *app
+    build: *plm-build
+    image: eka-plm-api
+    environment:
+      <<: *telemetry
+      ConnectionStrings__Plm: *database
+    healthcheck: *health
+    depends_on:
+      plm-migrate:
+        condition: service_completed_successfully
+
+  # Not published: it has no authentication, the UI proxies to it.
+  api:
+    <<: *app
+    build:
+      context: .
+      args: { PROJECT: Api }
+    image: eka-api
+    environment:
+      <<: [*telemetry, *embeddings]
+      Agent__Plm__BaseUrl: http://plm-api:8080
+      Agent__Chat__Provider: ${AGENT_CHAT_PROVIDER:-Ollama}
+      Agent__Chat__Model: ${AGENT_CHAT_MODEL:-qwen3.5:9b}
+      Agent__Chat__Endpoint: ${OLLAMA_URL:-http://ollama:11434}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    healthcheck: *health
+    depends_on:
+      plm-api:
+        condition: service_healthy
+      ingest:
+        condition: service_completed_successfully
+      ollama-pull-chat:
+        condition: service_completed_successfully
+
+  ui:
+    <<: *app
+    build: ./ui
+    image: eka-ui
+    ports:
+      - "127.0.0.1:${UI_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      api:
         condition: service_healthy
 
   # Local observability stack: `docker compose --profile observability up -d`.
