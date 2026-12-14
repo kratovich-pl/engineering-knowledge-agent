@@ -72,9 +72,25 @@ async Task AskAsync(string question)
     try
     {
         var message = new ChatMessage(ChatRole.User, question);
+        var refusedRounds = 0;
         while (message is not null)
         {
-            message = await RunAsync(message);
+            var batch = await RunAsync(message);
+            if (batch.Requests.Count == 0)
+            {
+                break;
+            }
+
+            refusedRounds = batch.Problems.Count > 0 && !batch.ForUser.Any() ? refusedRounds + 1 : 0;
+            if (refusedRounds > ToolApproval.MaxRefusedRounds)
+            {
+                // The open requests cannot stay in the history of a conversation that goes on.
+                session = await agent.CreateSessionAsync();
+                Console.WriteLine("The assistant could not prepare a valid change request. A new conversation was started.");
+                break;
+            }
+
+            message = await ToolApproval.RespondAsync(batch, AskApprovalAsync);
         }
     }
     catch (HttpRequestException e)
@@ -83,8 +99,8 @@ async Task AskAsync(string question)
     }
 }
 
-// Streams one run. Returns the answers to the approval requests it ended with, to be sent in the next run.
-async Task<ChatMessage?> RunAsync(ChatMessage message)
+// Streams one run. Returns the approval requests it ended with, to be answered in the next run.
+async Task<ApprovalBatch> RunAsync(ChatMessage message)
 {
     var midLine = false;
     List<ToolApprovalRequestContent> requests = [];
@@ -107,7 +123,7 @@ async Task<ChatMessage?> RunAsync(ChatMessage message)
     }
 
     Console.WriteLine();
-    return requests.Count == 0 ? null : await ToolApproval.RespondAsync(requests, AskApprovalAsync);
+    return await ToolApproval.ReviewAsync(requests, host.Services.GetRequiredService<AgentTools>().FindProblemAsync);
 }
 
 ValueTask<bool> AskApprovalAsync(FunctionCallContent call, CancellationToken cancellationToken)

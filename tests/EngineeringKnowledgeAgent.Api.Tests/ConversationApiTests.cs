@@ -58,7 +58,7 @@ public sealed class ConversationApiTests : IDisposable
         Assert.Equal("awaiting_approval", first[^1].Data.GetProperty("status").GetString());
         Assert.Equal("engineer@example.com", first[0].Data.GetProperty("requestedBy").GetString());
         Assert.Equal("Change the seal", first[0].Data.GetProperty("arguments").GetProperty("title").GetString());
-        Assert.Empty(_plm.Requests);
+        AssertNothingWritten();
 
         var requestId = first[0].Data.GetProperty("requestId").GetString()!;
         var second = await ReadAsync(await DecideAsync(client, id, (requestId, true)));
@@ -84,7 +84,7 @@ public sealed class ConversationApiTests : IDisposable
 
         Assert.Equal(["tool_result", "text", "done"], Types(second));
         Assert.Equal("rejected", second[0].Data.GetProperty("status").GetString());
-        Assert.Empty(_plm.Requests);
+        AssertNothingWritten();
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class ConversationApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Conflict, message.StatusCode);
         Assert.All([none, unknown, twice], r => Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode));
-        Assert.Empty(_plm.Requests);
+        AssertNothingWritten();
     }
 
     [Fact]
@@ -123,6 +123,39 @@ public sealed class ConversationApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_write_without_a_revision_is_corrected_before_the_user_is_asked()
+    {
+        var client = Client(Create("incomplete", revision: null), Create(), new ChatMessage(ChatRole.Assistant, "Created."));
+        var id = await StartAsync(client);
+
+        var first = await SendAsync(client, id, "Raise a change request.");
+
+        Assert.Equal(["approval_request", "done"], Types(first));
+        Assert.Equal("create", first[0].Data.GetProperty("callId").GetString());
+        var requestId = first[0].Data.GetProperty("requestId").GetString()!;
+        var second = await ReadAsync(await DecideAsync(client, id, (requestId, true)));
+        Assert.Equal(["tool_call", "tool_result", "citation", "text", "done"], Types(second));
+        Assert.Single(_plm.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_model_that_cannot_correct_its_call_is_stopped_and_the_conversation_goes_on()
+    {
+        var replies = Enumerable.Range(0, ToolApproval.MaxRefusedRounds + 1)
+            .Select(i => Create($"incomplete{i}", revision: null))
+            .Append(new ChatMessage(ChatRole.Assistant, "Which revision?"));
+        var client = Client([.. replies]);
+        var id = await StartAsync(client);
+
+        var first = await SendAsync(client, id, "Raise a change request.");
+        var second = await SendAsync(client, id, "Revision A.");
+
+        Assert.Equal(["error", "done"], Types(first));
+        Assert.Equal(["text", "done"], Types(second));
+        Assert.DoesNotContain(_plm.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Bad_requests_are_refused()
     {
         var client = Client();
@@ -140,16 +173,21 @@ public sealed class ConversationApiTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
     }
 
+    // Before the human decides, the PLM API is only read, to check the arguments.
+    private void AssertNothingWritten() =>
+        Assert.All(_plm.Requests, r => Assert.StartsWith("GET ", r, StringComparison.Ordinal));
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static ChatMessage Call(string callId, string tool, params (string Name, object? Value)[] arguments) =>
         new(ChatRole.Assistant, [new FunctionCallContent(callId, tool, arguments.ToDictionary(a => a.Name, a => a.Value))]);
 
-    private static ChatMessage Create() => Call("create", AgentTools.CreateChangeRequest,
+    private static ChatMessage Create(string callId = "create", string? revision = "A") => Call(
+        callId, AgentTools.CreateChangeRequest,
         ("title", "Change the seal"),
         ("description", "The seal leaks."),
         ("priority", "High"),
-        ("affectedParts", new[] { new AffectedPart("PUR-30088", "A") }));
+        ("affectedParts", new[] { new AffectedPart("PUR-30088", revision!) }));
 
     private static IEnumerable<string> Types(IEnumerable<(string Type, JsonElement Data)> events) => events.Select(e => e.Type);
 

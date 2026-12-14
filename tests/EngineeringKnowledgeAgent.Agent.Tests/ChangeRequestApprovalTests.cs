@@ -29,7 +29,7 @@ public sealed class ChangeRequestApprovalTests : IDisposable
     }
 
     [Fact]
-    public async Task Nothing_reaches_the_PLM_API_before_the_human_answers()
+    public async Task Nothing_is_written_to_the_PLM_API_before_the_human_answers()
     {
         using var model = new ScriptedChatClient(Call(Create()));
         var (agent, session) = await StartAsync(model);
@@ -38,7 +38,7 @@ public sealed class ChangeRequestApprovalTests : IDisposable
 
         var request = Assert.Single(Requests(response));
         Assert.Equal(AgentTools.CreateChangeRequest, Assert.IsType<FunctionCallContent>(request.ToolCall).Name);
-        Assert.Empty(_plm.Requests);
+        AssertNothingWritten();
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class ChangeRequestApprovalTests : IDisposable
         var answer = await agent.RunAsync(await RespondAsync(response, false), session, cancellationToken: Token);
 
         Assert.Equal("Not created.", answer.Text);
-        Assert.Empty(_plm.Requests);
+        AssertNothingWritten();
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public sealed class ChangeRequestApprovalTests : IDisposable
         // Whether the framework answers or refuses the new message, the write must not happen.
         await Record.ExceptionAsync(() => agent.RunAsync("Yes, I approve.", session, cancellationToken: Token));
 
-        Assert.Empty(_plm.Requests);
+        AssertNothingWritten();
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class ChangeRequestApprovalTests : IDisposable
         List<string> asked = [];
 
         var message = await ToolApproval.RespondAsync(
-            Requests(response),
+            await ReviewAsync(response),
             (call, _) =>
             {
                 asked.Add(call.Name);
@@ -105,7 +105,7 @@ public sealed class ChangeRequestApprovalTests : IDisposable
 
         Assert.Equal([AgentTools.CreateChangeRequest], asked);
         Assert.True(Result(model.Requests[1].Messages, "search").TryGetProperty("passages", out _));
-        Assert.Empty(_plm.Requests);
+        AssertNothingWritten();
     }
 
     [Fact]
@@ -123,6 +123,53 @@ public sealed class ChangeRequestApprovalTests : IDisposable
     }
 
     [Fact]
+    public async Task A_call_without_a_revision_is_refused_without_asking_the_human()
+    {
+        var incomplete = Create("incomplete", revision: null);
+        using var model = new ScriptedChatClient(Call(incomplete), Call(Create()));
+        var (agent, session) = await StartAsync(model);
+        var response = await agent.RunAsync("Raise a change request.", session, cancellationToken: Token);
+
+        var batch = await ReviewAsync(response);
+        var message = await ToolApproval.RespondAsync(
+            batch, (_, _) => throw new InvalidOperationException("The human was asked."), Token);
+        var corrected = await agent.RunAsync(message, session, cancellationToken: Token);
+
+        Assert.Empty(batch.ForUser);
+        var refusal = model.Requests[1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>()
+            .Single(r => r.CallId == "incomplete").Result?.ToString();
+        Assert.Contains("revision", refusal, StringComparison.Ordinal);
+        Assert.Contains("was not asked", refusal, StringComparison.Ordinal);
+        Assert.Single((await ReviewAsync(corrected)).ForUser);
+        Assert.DoesNotContain(_plm.Requests, r => r.StartsWith("POST", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("""{"title":"T","description":"D","priority":"High","affectedParts":[{"number":"PUR-30088","revision":null}]}""")]
+    [InlineData("""{"title":"T","description":"D","priority":"High","affectedParts":[{"number":"PUR-30088"}]}""")]
+    [InlineData("""{"title":"T","description":"D","priority":"High","affectedParts":[{"number":"PUR-30088","revision":"Z"}]}""")]
+    [InlineData("""{"title":"T","description":"D","priority":"Urgent","affectedParts":[{"number":"PUR-30088","revision":"A"}]}""")]
+    [InlineData("""{"title":"T","priority":"High","affectedParts":[{"number":"PUR-30088","revision":"A"}]}""")]
+    [InlineData("""{"title":"T","description":"D","priority":"High","affectedParts":"PUR-30088"}""")]
+    public async Task Arguments_bound_to_fail_are_found(string arguments)
+    {
+        var call = new FunctionCallContent(
+            "1", AgentTools.CreateChangeRequest, JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments));
+
+        Assert.NotNull(await _harness.Tools.FindProblemAsync(call, Token));
+    }
+
+    [Fact]
+    public async Task Good_arguments_pass_the_check_and_stay_as_they_are()
+    {
+        var call = Create();
+        var before = ToolApproval.Describe(call);
+
+        Assert.Null(await _harness.Tools.FindProblemAsync(call, Token));
+        Assert.Equal(before, ToolApproval.Describe(call));
+    }
+
+    [Fact]
     public void The_prompt_keeps_model_text_on_one_line_per_argument()
     {
         var call = new FunctionCallContent("1", AgentTools.CreateChangeRequest,
@@ -134,14 +181,19 @@ public sealed class ChangeRequestApprovalTests : IDisposable
         Assert.DoesNotContain("\nApproved.", text, StringComparison.Ordinal);
     }
 
+    // Before the human decides, the PLM API is only read, to check the arguments.
+    private void AssertNothingWritten() =>
+        Assert.All(_plm.Requests, r => Assert.StartsWith("GET ", r, StringComparison.Ordinal));
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static FunctionCallContent Create() => new("create", AgentTools.CreateChangeRequest, new Dictionary<string, object?>
+    private static FunctionCallContent Create(string callId = "create", string? revision = "A") => new(
+        callId, AgentTools.CreateChangeRequest, new Dictionary<string, object?>
     {
         ["title"] = "Change the seal",
         ["description"] = "The seal leaks.",
         ["priority"] = "high",
-        ["affectedParts"] = new[] { new AffectedPart("PUR-30088", "A") },
+        ["affectedParts"] = new[] { new AffectedPart("PUR-30088", revision!) },
     });
 
     private static ChatMessage Call(FunctionCallContent call) => new(ChatRole.Assistant, [call]);
@@ -149,8 +201,11 @@ public sealed class ChangeRequestApprovalTests : IDisposable
     private static IEnumerable<ToolApprovalRequestContent> Requests(AgentResponse response) =>
         response.Messages.SelectMany(m => m.Contents).OfType<ToolApprovalRequestContent>();
 
-    private static Task<ChatMessage> RespondAsync(AgentResponse response, bool approved) =>
-        ToolApproval.RespondAsync(Requests(response), (_, _) => ValueTask.FromResult(approved), Token);
+    private Task<ApprovalBatch> ReviewAsync(AgentResponse response) =>
+        ToolApproval.ReviewAsync(Requests(response), _harness.Tools.FindProblemAsync, Token);
+
+    private async Task<ChatMessage> RespondAsync(AgentResponse response, bool approved) =>
+        await ToolApproval.RespondAsync(await ReviewAsync(response), (_, _) => ValueTask.FromResult(approved), Token);
 
     private static JsonElement Result(IEnumerable<ChatMessage> messages, string callId) => Assert.IsType<JsonElement>(
         messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Single(r => r.CallId == callId).Result);

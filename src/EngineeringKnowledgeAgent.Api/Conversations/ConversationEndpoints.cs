@@ -26,11 +26,11 @@ public static class ConversationEndpoints
         conversations.MapDelete("/{id}", (string id, ConversationStore store) =>
             store.Remove(id) ? Results.NoContent() : Results.NotFound());
 
-        conversations.MapPost("/{id}/messages", SendMessage);
+        conversations.MapPost("/{id}/messages", SendMessageAsync);
         conversations.MapPost("/{id}/approvals", AnswerApprovalsAsync);
     }
 
-    private static IResult SendMessage(
+    private static async Task<IResult> SendMessageAsync(
         string id, MessageRequest request, ConversationStore store, ChatRunner runner, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Length > MaxMessageLength)
@@ -48,15 +48,20 @@ public static class ConversationEndpoints
             return Busy();
         }
 
-        if (conversation.Pending.Any(IsForUser))
+        var pending = conversation.Pending;
+        if (pending.ForUser.Any())
         {
             conversation.Exit();
             return Problem(StatusCodes.Status409Conflict, "Approve or reject the pending request first.");
         }
 
-        var message = new ChatMessage(ChatRole.User, request.Message);
+        // Refused calls the model has not heard about yet are answered together with the new message.
+        var message = await ToolApproval.RespondAsync(
+            pending, (_, _) => ValueTask.FromResult(false), cancellationToken).ConfigureAwait(false);
+        message.Contents.Add(new TextContent(request.Message));
+        conversation.Pending = ApprovalBatch.Empty;
         return TypedResults.ServerSentEvents(runner.RunAsync(
-            conversation, message, new HashSet<string>(), approvedWrite: false, cancellationToken));
+            conversation, message, pending, new HashSet<string>(), approvedWrite: false, cancellationToken));
     }
 
     private static async Task<IResult> AnswerApprovalsAsync(
@@ -74,7 +79,7 @@ public static class ConversationEndpoints
         }
 
         var pending = conversation.Pending;
-        var asked = pending.Where(IsForUser).ToList();
+        var asked = pending.ForUser.ToList();
         var decisions = request.Decisions ?? [];
         var answered = asked
             .Select(r => (Request: r, Decisions: decisions.Where(d => d?.RequestId == r.RequestId).ToList()))
@@ -95,14 +100,11 @@ public static class ConversationEndpoints
             pending, (call, _) => ValueTask.FromResult(approvals[call]), cancellationToken).ConfigureAwait(false);
 
         // Used up now: the same decision cannot be sent twice.
-        conversation.Pending = [];
+        conversation.Pending = ApprovalBatch.Empty;
         var rejected = approvals.Where(a => !a.Value).Select(a => a.Key.CallId).ToHashSet(StringComparer.Ordinal);
         return TypedResults.ServerSentEvents(runner.RunAsync(
-            conversation, message, rejected, approvals.Values.Any(approved => approved), cancellationToken));
+            conversation, message, pending, rejected, approvals.Values.Any(approved => approved), cancellationToken));
     }
-
-    private static bool IsForUser(ToolApprovalRequestContent request) =>
-        request.ToolCall is FunctionCallContent call && ToolApproval.NeedsUser(call);
 
     private static IResult Busy() => Problem(StatusCodes.Status409Conflict, "The conversation is still answering.");
 

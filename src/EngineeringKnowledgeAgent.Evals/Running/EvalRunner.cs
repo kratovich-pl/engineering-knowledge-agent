@@ -17,7 +17,8 @@ namespace EngineeringKnowledgeAgent.Evals.Running;
 /// Without an agent only retrieval is measured. A failure is recorded in the result, so the run goes on.
 /// </summary>
 public sealed class EvalRunner(
-    Func<string, CancellationToken, Task<IReadOnlyList<SearchResult>>> search, AIAgent? agent = null, Judge? judge = null)
+    Func<string, CancellationToken, Task<IReadOnlyList<SearchResult>>> search, AIAgent? agent = null, Judge? judge = null,
+    AgentTools? tools = null)
 {
     // A run ends with approval requests; more rounds than this means the model keeps asking.
     private const int MaxApprovalRounds = 4;
@@ -38,7 +39,7 @@ public sealed class EvalRunner(
 
             if (agent is not null)
             {
-                var toolResults = await AskAsync(agent, golden, result, cancellationToken).ConfigureAwait(false);
+                var toolResults = await AskAsync(agent, FindProblemAsync, golden, result, cancellationToken).ConfigureAwait(false);
                 if (judge is not null)
                 {
                     var judgement = await judge.GradeAsync(
@@ -57,9 +58,14 @@ public sealed class EvalRunner(
         return result;
     }
 
+    private Task<string?> FindProblemAsync(FunctionCallContent call, CancellationToken cancellationToken) =>
+        tools?.FindProblemAsync(call, cancellationToken) ?? Task.FromResult<string?>(null);
+
     // Returns the calls and their results as text, which is what the judge checks the answer against.
     private static async Task<string> AskAsync(
-        AIAgent agent, GoldenCase golden, CaseResult result, CancellationToken cancellationToken)
+        AIAgent agent,
+        Func<FunctionCallContent, CancellationToken, Task<string?>> findProblem,
+        GoldenCase golden, CaseResult result, CancellationToken cancellationToken)
     {
         var calls = new List<FunctionCallContent>();
         var results = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -106,8 +112,9 @@ public sealed class EvalRunner(
             }
 
             // A write that the case does not expect is rejected.
+            var batch = await ToolApproval.ReviewAsync(requests, findProblem, cancellationToken).ConfigureAwait(false);
             message = await ToolApproval.RespondAsync(
-                requests,
+                batch,
                 (_, _) => ValueTask.FromResult(golden.Approval == ApprovalDecision.Approve),
                 cancellationToken).ConfigureAwait(false);
         }

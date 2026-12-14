@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using System.Text.Json;
 using EngineeringKnowledgeAgent.Agent;
+using EngineeringKnowledgeAgent.Agent.Tools;
 using EngineeringKnowledgeAgent.Agent.Chat;
 using EngineeringKnowledgeAgent.Agent.Observability;
 using EngineeringKnowledgeAgent.Agent.Plm;
@@ -161,7 +162,8 @@ if (judgeClient is not null)
     judge = new Judge(judgeClient, options);
 }
 
-var runner = new EvalRunner(SearchAsync, retrievalOnly ? null : host.Services.GetRequiredService<AIAgent>(), judge);
+var runner = new EvalRunner(SearchAsync, retrievalOnly ? null : host.Services.GetRequiredService<AIAgent>(), judge,
+    retrievalOnly ? null : host.Services.GetRequiredService<AgentTools>());
 var settings = new RunSettings(
     DateTimeOffset.UtcNow,
     dataset.Version,

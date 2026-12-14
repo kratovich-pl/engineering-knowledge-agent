@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
+using EngineeringKnowledgeAgent.Agent.Tools;
 using Microsoft.Agents.AI;
-using Microsoft.Extensions.AI;
 
 namespace EngineeringKnowledgeAgent.Api.Conversations;
 
@@ -17,7 +17,7 @@ public sealed class Conversation(AgentSession session)
     /// The approval requests the last run ended with. They are kept here, so that a client only says yes or no
     /// and can never change what is executed.
     /// </summary>
-    public IReadOnlyList<ToolApprovalRequestContent> Pending { get; set; } = [];
+    public ApprovalBatch Pending { get; set; } = ApprovalBatch.Empty;
 
     public long LastUsed { get; private set; } = Environment.TickCount64;
 
