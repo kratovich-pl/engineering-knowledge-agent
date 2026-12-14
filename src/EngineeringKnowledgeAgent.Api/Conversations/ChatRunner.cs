@@ -9,63 +9,96 @@ namespace EngineeringKnowledgeAgent.Api.Conversations;
 
 /// <summary>Runs the agent once and turns what happens into the events of the stream.</summary>
 public sealed partial class ChatRunner(
-    AIAgent agent, ChangeRequestAuthor author, ConversationStore store, ILogger<ChatRunner> logger)
+    AIAgent agent, AgentTools tools, ChangeRequestAuthor author, ConversationStore store, ILogger<ChatRunner> logger)
 {
     /// <summary>
-    /// The caller has entered the conversation; this leaves it. <paramref name="rejected"/> holds the ids of the
-    /// calls the user has just rejected, and <paramref name="approvedWrite"/> says a write was just approved.
+    /// The caller has entered the conversation; this leaves it. <paramref name="answered"/> holds the requests
+    /// <paramref name="message"/> answers, <paramref name="rejected"/> the ids of the calls the user has just
+    /// rejected, and <paramref name="approvedWrite"/> says a write was just approved.
     /// </summary>
     public async IAsyncEnumerable<SseItem<object>> RunAsync(
         Conversation conversation,
         ChatMessage message,
+        ApprovalBatch answered,
         IReadOnlySet<string> rejected,
         bool approvedWrite,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(conversation);
+        ArgumentNullException.ThrowIfNull(answered);
         ArgumentNullException.ThrowIfNull(rejected);
 
-        List<ToolApprovalRequestContent> requests = [];
+        var batch = ApprovalBatch.Empty;
+
+        // Requests nobody has been asked about stay open if the run that answers them does not finish.
+        var unanswered = answered.ForUser.Any() ? ApprovalBatch.Empty : answered;
+
+        // Calls refused without asking are not shown: the user never saw them and nothing ran.
+        HashSet<string> refused = new(answered.Problems.Keys, StringComparer.Ordinal);
         Dictionary<string, string> names = new(StringComparer.Ordinal);
         var completed = false;
         var failed = false;
+        var gaveUp = false;
         try
         {
-            var updates = agent.RunStreamingAsync(message, conversation.Session, cancellationToken: cancellationToken)
-                .GetAsyncEnumerator(cancellationToken);
-            await using (updates.ConfigureAwait(false))
+            // One run of the agent, plus one more each time all it asks for is bound to fail.
+            for (var round = 0; ; round++)
             {
-                while (!failed)
+                List<ToolApprovalRequestContent> requests = [];
+                var updates = agent.RunStreamingAsync(message, conversation.Session, cancellationToken: cancellationToken)
+                    .GetAsyncEnumerator(cancellationToken);
+                await using (updates.ConfigureAwait(false))
                 {
-                    try
+                    while (!failed)
                     {
-                        if (!await updates.MoveNextAsync().ConfigureAwait(false))
+                        try
                         {
-                            completed = true;
-                            break;
+                            if (!await updates.MoveNextAsync().ConfigureAwait(false))
+                            {
+                                break;
+                            }
                         }
-                    }
-                    catch (Exception e) when (!cancellationToken.IsCancellationRequested)
-                    {
-                        RunFailed(logger, e, conversation.Id);
-                        failed = true;
-                        continue;
-                    }
-
-                    foreach (var content in updates.Current.Contents)
-                    {
-                        if (content is ToolApprovalRequestContent request)
+                        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
                         {
-                            requests.Add(request);
+                            RunFailed(logger, e, conversation.Id);
+                            failed = true;
                             continue;
                         }
 
-                        foreach (var item in Events(content, names, rejected))
+                        foreach (var content in updates.Current.Contents)
                         {
-                            yield return item;
+                            if (content is ToolApprovalRequestContent request)
+                            {
+                                requests.Add(request);
+                                continue;
+                            }
+
+                            foreach (var item in Events(content, names, rejected, refused))
+                            {
+                                yield return item;
+                            }
                         }
                     }
                 }
+
+                if (failed)
+                {
+                    break;
+                }
+
+                batch = await ToolApproval.ReviewAsync(requests, tools.FindProblemAsync, cancellationToken)
+                    .ConfigureAwait(false);
+                refused.UnionWith(batch.Problems.Keys);
+                gaveUp = batch.Problems.Count > 0 && !batch.ForUser.Any() && round == ToolApproval.MaxRefusedRounds;
+                if (batch.Problems.Count == 0 || batch.ForUser.Any() || gaveUp)
+                {
+                    completed = true;
+                    break;
+                }
+
+                unanswered = batch;
+                message = await ToolApproval.RespondAsync(
+                    batch, (_, _) => ValueTask.FromResult(false), cancellationToken).ConfigureAwait(false);
             }
         }
         finally
@@ -78,41 +111,38 @@ public sealed partial class ChatRunner(
             }
 
             // Set before leaving, so that no other request can slip in between.
-            if (completed)
-            {
-                conversation.Pending = requests;
-            }
+            conversation.Pending = completed ? batch : unanswered;
 
             // Left before the last events: a client may answer as soon as it reads them.
             conversation.Exit();
         }
 
-        if (failed)
+        if (failed || gaveUp)
         {
-            yield return Item("error", new ErrorEvent(approvedWrite
-                ? "The run failed after the approval. Check the PLM system before raising the request again, "
-                    + "and start a new conversation."
+            yield return Item("error", new ErrorEvent(
+                gaveUp ? "The assistant could not prepare a valid change request. Name the part and its revision."
+                : approvedWrite ? "The run failed after the approval. Check the PLM system before raising the request "
+                    + "again, and start a new conversation."
                 : "The assistant could not answer. A service it needs may be unavailable."));
             yield return Item("done", new DoneEvent("failed"));
             yield break;
         }
 
         var waiting = false;
-        foreach (var request in requests)
+        foreach (var request in batch.ForUser)
         {
-            if (request.ToolCall is FunctionCallContent call && ToolApproval.NeedsUser(call))
-            {
-                waiting = true;
-                yield return Item("approval_request",
-                    new ApprovalRequestEvent(request.RequestId, call.CallId, call.Name, call.Arguments, author.Name));
-            }
+            var call = (FunctionCallContent)request.ToolCall;
+            waiting = true;
+            yield return Item("approval_request",
+                new ApprovalRequestEvent(request.RequestId, call.CallId, call.Name, call.Arguments, author.Name));
         }
 
         yield return Item("done", new DoneEvent(waiting ? "awaiting_approval" : "completed"));
     }
 
     private static IEnumerable<SseItem<object>> Events(
-        AIContent content, Dictionary<string, string> names, IReadOnlySet<string> rejected)
+        AIContent content, Dictionary<string, string> names, IReadOnlySet<string> rejected,
+        HashSet<string> refused)
     {
         switch (content)
         {
@@ -123,7 +153,7 @@ public sealed partial class ChatRunner(
             // The framework repeats a rejected call; it does not run, so it is not announced.
             case FunctionCallContent call:
                 names[call.CallId] = call.Name;
-                if (!rejected.Contains(call.CallId))
+                if (!rejected.Contains(call.CallId) && !refused.Contains(call.CallId))
                 {
                     yield return Item("tool_call", new ToolCallEvent(call.CallId, call.Name, call.Arguments));
                 }
@@ -131,6 +161,11 @@ public sealed partial class ChatRunner(
                 break;
 
             case FunctionResultContent result:
+                if (refused.Contains(result.CallId))
+                {
+                    break;
+                }
+
                 var name = names.GetValueOrDefault(result.CallId);
                 if (rejected.Contains(result.CallId))
                 {

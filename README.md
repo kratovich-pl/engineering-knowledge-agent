@@ -184,7 +184,7 @@ The Ollama container in Docker Compose has no GPU access configured, so for the 
 
 ### Human approval of writes
 
-`create_change_request` is an `ApprovalRequiredAIFunction`: the framework does not invoke it when the model asks for it. The run ends with an approval request instead, and the tool runs only if the client answers it with an approval in the same session. The console chat shows every argument and asks `Approve? [y/N]`; anything but `y`/`yes`, or redirected input, rejects. Affected parts are given with their revisions, so what is approved is what is sent. The requester comes from configuration (`Agent:Plm:RequestedBy`), not from the model.
+`create_change_request` is an `ApprovalRequiredAIFunction`: the framework does not invoke it when the model asks for it. The run ends with an approval request instead, and the tool runs only if the client answers it with an approval in the same session. The console chat shows every argument and asks `Approve? [y/N]`; anything but `y`/`yes`, or redirected input, rejects. Affected parts are given with their revisions, so what is approved is what is sent. Arguments that are bound to fail (a missing or unknown revision, an unknown priority) are checked first: nobody is asked about such a call, it is refused back to the model with the reason, and the model can correct it up to three times in a row. The requester comes from configuration (`Agent:Plm:RequestedBy`), not from the model.
 
 To use **Claude** instead (see [ADR 0002](docs/adr/0002-chat-model.md)):
 

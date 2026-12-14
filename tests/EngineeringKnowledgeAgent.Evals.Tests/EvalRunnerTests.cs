@@ -39,7 +39,7 @@ public sealed class EvalRunnerTests
         using var judge = new ScriptedChatClient(
             new ChatMessage(ChatRole.Assistant, "```json\n{\"grounded\": true, \"correct\": false, \"reason\": \"r\"}\n```"));
         var runner = new EvalRunner(
-            NoSearch, EngineeringAgent.Create(model, Settings, tools), new Judge(judge, new ChatOptions()));
+            NoSearch, EngineeringAgent.Create(model, Settings, tools), new Judge(judge, new ChatOptions()), tools);
 
         var result = await runner.RunAsync(Case(decision), TestContext.Current.CancellationToken);
 
