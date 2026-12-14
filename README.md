@@ -7,6 +7,11 @@ The backend works end to end: ingestion, search, the agent with human approval o
 evals, including the retrieval eval in CI. It is used from a web chat, the console or over HTTP. See the
 [project board](https://github.com/users/kratovich-pl/projects/2).
 
+![Demo: a question answered from PLM data and documents with citations, then a change request created after approval](docs/demo.gif)
+
+*The web UI with the local model (`qwen3.5:9b`), with waiting for the model sped up. The local model does not always
+choose the right tools; this is a run where it did (see [Eval results](#eval-results)).*
+
 ## Features
 
 - **RAG pipeline**: PDF/Markdown ingestion → chunking → embeddings → vector search in SQL Server 2025, with citations
@@ -22,7 +27,6 @@ evals, including the retrieval eval in CI. It is used from a web chat, the conso
 
 Not done yet:
 
-- Demo recording ([#20](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/20))
 - Optional: Azure Container Apps with Terraform ([#21](https://github.com/kratovich-pl/engineering-knowledge-agent/issues/21))
 
 ## Architecture
